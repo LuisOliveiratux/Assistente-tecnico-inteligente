@@ -1,0 +1,39 @@
+.form-config{
+    display:flex;
+    flex-direction: column;    
+    gap: 10px;
+}
+
+.form-config input{
+    border: 1px #E6E2F5 solid;
+    padding: 7px;
+    border-radius: 8px;
+}
+
+.Home-config{
+    padding: 10px 0px;
+    display: flex;
+    gap: 10px;
+}
+.Home-config button{
+    color:#4E1192;
+    background-color: #FFFFFF;
+    border: 1px #E6E2F5 solid;
+    border-radius: 10px;
+    padding: 10px;
+}
+
+.Home-config button:hover{
+    background-color: #4E1192;
+    color: #fff;
+}
+
+.config-text{
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+}
+.config-text p{
+    color:#817CB1;
+    font-size: 14px;
+}

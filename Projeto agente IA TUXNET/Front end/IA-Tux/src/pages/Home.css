@@ -1,0 +1,74 @@
+.home{
+    display: flex;
+    font-family: sans-serif;
+}
+
+.header-home{
+    display: flex;
+    justify-content:flex-end;
+    align-items: center;
+    padding: 10px;
+    color: #fff;
+}
+.content-home{
+    width: 100vh;
+    padding-left: 14px;
+    flex: 1;
+    background-color: #FCFCFF;
+}
+.painel-home{
+    background: linear-gradient(to right, #29104E 0%, #481186 55%, #7427C8 100%);
+    width: 90%;
+    height: 250px;
+    padding: 39px;
+    border-radius: 20px;
+    display: flex;
+    justify-content: space-between;
+}
+
+.painel-home-textos{
+    color: #fff;
+}
+.Home-features{
+    display: flex;
+    justify-content: space-around;
+}
+.Home-features p{
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    padding: 10px;
+    text-align: center;
+    font-size: 10px;
+    color: #180D50;
+}
+.acesso-rapido-home div{
+    border: 1px solid #ccc;
+    border-radius: 8px;
+    height: 200px;
+    display: flex;
+    align-items: center;
+    
+    padding-left: 5px;
+}
+
+.acesso-rapido-home section{
+    font-size: 14px;
+    padding: 10px;
+}
+
+.section-home section{
+    color: #4E1192;
+}
+
+.download-home {
+    background: linear-gradient( to right, #29104E 0%, #481186 55%, #7427C8 100%);
+    width: 50%;
+    height: 180px;
+    border-radius: 8px;
+    display: flex;
+    justify-content: space-around;
+    align-items: center;
+    padding: 10px 10px;
+}

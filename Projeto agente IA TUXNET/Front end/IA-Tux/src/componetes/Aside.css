@@ -1,0 +1,35 @@
+.aside {
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  box-sizing: border-box;
+
+  display: flex;
+  flex-direction: column;
+  width: 20%;
+  background: linear-gradient(to bottom, #3d116c 0%, #2d104f 100%);
+  padding: 20px 10px 10px 8px;
+  gap: 10px;
+}
+.aside a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: #fff;
+  height: 35px;
+  border-radius: 5px;
+  padding: 5px 10px; 
+  transition: background 0.2s, color 0.2s;
+}
+
+.aside a:hover {
+  background: linear-gradient(to right, #ffd53d 0%, #ffbf16 100%);
+  color: #000;
+}
+
+.aside h1 {
+  font-size: 40px;
+  color: #ffcc26;
+  text-align: center;
+}
