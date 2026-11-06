@@ -1,10 +1,14 @@
 import Aside from "../componetes/Aside"
 
-function Assistente (){
-return(
-    <div className="contente-home">
-        <Aside/>
-    </div>
-)
+function Assistente() {
+    return (
+        <main className="home">
+            <Aside />
+            <div className="content-home">
+
+                <div></div>
+            </div>
+        </main>
+    )
 }
 export default Assistente

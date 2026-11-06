@@ -1,10 +1,15 @@
 import Aside from "../componetes/Aside"
 
-function Manuais (){
-return(
-    <div className="contente-home">
-        <Aside/>
-    </div>
-)
+function Manuais() {
+    return (
+        <main className="home">
+            <Aside />
+            <div className="content-home">
+                
+                <div></div>
+            </div>
+        </main>
+
+    )
 }
 export default Manuais

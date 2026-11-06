@@ -69,13 +69,14 @@ function Home() {
                                     fontSize: "30px",
                                     display: "flex",
                                     alignItems: "left",
-                                    fontFamily: "inter",
+                                    fontFamily: "Arial",
+                                    
                                 }}
                             >
 
                                 Internet <br></br>sem dor de
                             </h2>
-                            <b style={{ fontSize: "30px", fontFamily: "Arial" }}>cabeça</b>
+                            <b style={{ fontSize: "30px", fontFamily: "Arial" , fontWeight: "bold"}}>cabeça</b>
                         </section>
                         <section>
                             <p style={{ fontSize: "15px" }}>
@@ -89,6 +90,7 @@ function Home() {
                             className="img-landingpage"
                             src={MascoteHome}
                             alt="Logo do Tuxnet"
+                            style={{ width: "100%", height: "100%", objectFit: "cover", backgroundImage: `url(${MascoteHome})`, backgroundSize: "cover", backgroundPosition: "center" }}
                         />
                     </div>
                 </div>

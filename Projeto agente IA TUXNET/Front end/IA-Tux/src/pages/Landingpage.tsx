@@ -2,7 +2,7 @@ import './Landingpage.css'
 import { TiArrowRight } from "react-icons/ti";
 import { Link } from 'react-router-dom';
 import Logo from '../componetes/Logo';
-
+import MascoteHome from "../assets/MascoteHome.jpg";
 export default function Landingpage() {
     return (
         <main className="landingpage">
@@ -18,7 +18,7 @@ export default function Landingpage() {
             <div className="text-landingpage">
                 <h4> Conectando você ao melhor suporte.</h4>
             </div>
-
+            {/* <img src={MascoteHome} alt="Mascote" className="mascote-home" /> */}
         </main>
     )
 }

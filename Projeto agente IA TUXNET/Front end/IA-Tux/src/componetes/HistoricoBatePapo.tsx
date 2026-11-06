@@ -8,13 +8,13 @@ interface BatePapo {
 function HistoricoBatePapo({lista }: BatePapo) {
     return (
         <div>
-            {lista.map( batepapo =>
+            {/* {lista.map( batepapo =>
                 (
                   <IoMicOutline />  
                 ):(
                    <IoChatbubbleEllipses /> 
                 )
-            )}
+            )} */}
         </div>
     )
 }

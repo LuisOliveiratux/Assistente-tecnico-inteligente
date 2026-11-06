@@ -4,6 +4,7 @@ import { RiWifiOffLine } from "react-icons/ri";
 import { GoPerson } from "react-icons/go";
 import { IoIosArrowForward } from "react-icons/io";
 import BarraPesquisa from "../componetes/BarraPesquisa";
+import HistoricoBatePapo from "../componetes/HistoricoBatePapo";
 
 function Historico() {
     return (
@@ -55,7 +56,10 @@ function Historico() {
                     <p>Retome suas consultas e acompanhe as orientações dos atendimentos</p>
                 </div>
                 <BarraPesquisa texto="Busque no histórico de consultas"/>
-                
+                <div className="historico-lista">
+                    {/* <HistoricoBatePapo />
+                    <DetalhesBatePapo/> */}
+                </div>
                 {/* Aqui vai ter um componente que vai gerar a lista do histórico de conversas e do lado vai ter um preview da conversa */}
             </div>
         </div>

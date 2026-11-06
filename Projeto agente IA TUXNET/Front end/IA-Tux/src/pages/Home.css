@@ -28,6 +28,9 @@
 
 .painel-home-textos{
     color: #fff;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
 }
 .Home-features{
     display: flex;
