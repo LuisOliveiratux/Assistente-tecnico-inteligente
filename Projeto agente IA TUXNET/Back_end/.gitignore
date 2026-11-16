@@ -1,0 +1,24 @@
+# Ambientes virtuais Python
+**/venv/
+**/venv_linux/
+**/.venv/
+
+# Dependências React
+**/node_modules/
+
+# Bancos vetoriais
+**/chroma_finalizacao/
+**/chroma_db/
+
+# Python
+**/__pycache__/
+*.pyc
+
+# React
+**/dist/
+**/build/
+
+# Segurança
+.env
+.env.*
+!.env.example
