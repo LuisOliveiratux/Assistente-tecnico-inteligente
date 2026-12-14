@@ -1,4 +1,4 @@
-import Aside from "../componetes/Aside"
+import Aside from "../componentes/Aside"
 
 function Assistente() {
     return (

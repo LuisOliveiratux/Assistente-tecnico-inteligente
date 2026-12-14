@@ -6,7 +6,7 @@ import Historico from './pages/Historico.tsx'
 import Favoritos from './pages/Favoritos.tsx'
 import Assistente from './pages/Assistente.tsx';
 import Manuais from './pages/Manuais.tsx';
-
+ 
 function App() {
   return (
     <BrowserRouter>

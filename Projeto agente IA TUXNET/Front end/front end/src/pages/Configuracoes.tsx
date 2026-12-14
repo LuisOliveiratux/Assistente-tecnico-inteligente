@@ -1,57 +1,16 @@
-import Aside from "../componetes/Aside";
+import Aside from "../componentes/Aside";
 import "./Home.css";
-import { RiWifiOffLine } from "react-icons/ri";
-import { GoPerson } from "react-icons/go";
-import { IoIosArrowForward } from "react-icons/io";
 import { RxPerson } from "react-icons/rx";
 import "./Configuracoes.css"
+import Header from "../componentes/Header";
+
 
 function Configuracoes() {
     return (
         <main className="home">
             <Aside />
-            <div className="content-home">
-                <header className="header-home">
-                    <button
-                        style={{
-                            backgroundColor: "#EEE7FE",
-                            gap: "10px",
-                            width: "20%",
-                            height: "35px",
-                            borderRadius: "20px",
-                            border: "none",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-evenly",
-                            fontFamily: "sans-serif",
-                            fontSize: "16px",
-                        }}
-                    >
-
-                        <RiWifiOffLine style={{ color: "red" }} /> Modo offline
-                    </button>
-                    <button
-                        style={{
-                            backgroundColor: "#fff",
-                            gap: "10px",
-                            width: "20%",
-                            height: "35px",
-                            borderRadius: "20px",
-                            border: "1px solid #ccc",
-                            display: "flex",
-                            alignItems: "center",
-                            justifyContent: "space-evenly",
-                            fontFamily: "sans-serif",
-                            fontSize: "16px",
-                            margin: "6px",
-                        }}
-                    >
-
-                        <GoPerson style={{ fontSize: "20px" }} />
-                        <p>Tec Infra</p>
-                        <IoIosArrowForward />
-                    </button>
-                </header>
+            <div className="content-home  tux-home">
+                <Header />
                 <div >
                     <div className="config-text">
                         <h2>Configurações</h2>
@@ -132,11 +91,15 @@ function Configuracoes() {
                                 <input type="text" />
                             </div>
                             <div>
-                                
+
                             </div>
                         </div>
                     </div>
                 </div>
+                <footer className="footer-config">
+                    <button>cancelar</button>
+                    <button>Salvar alterações</button>
+                </footer>
             </div>
         </main>
     );

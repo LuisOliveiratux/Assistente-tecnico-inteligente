@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { SubmitEventHandler } from "react";
 import axios from "axios";
-import { GoPerson } from "react-icons/go";
 import { GrMicrophone } from "react-icons/gr";
 import { PiBookOpen } from "react-icons/pi";
-import { FiChevronRight, FiDownload, FiStar, FiWifi, FiWifiOff } from "react-icons/fi";
+import { FiChevronRight, FiDownload, FiStar } from "react-icons/fi";
 import { LuNotebookTabs, LuNetwork } from "react-icons/lu";
-import Aside from "../componetes/Aside";
-import Logo from "../componetes/Logo";
+import Aside from "../componentes/Aside";
+import Logo from "../componentes/Logo";
 import MascoteHome from "../assets/MascoteHome.jpg";
 import imageoffline from "../assets/imageoffline.jpg";
 import "./Home.css";
+import Header from "../componentes/Header";
 
 const api = axios.create({
     baseURL: (import.meta.env.VITE_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "") + "/api/assistente",
@@ -31,7 +31,7 @@ type Consulta = {
     origem: "texto" | "voz";
     favorita: boolean;
 };
-
+ 
 function lerHistorico(): Consulta[] {
     try {
         const dados: unknown = JSON.parse(localStorage.getItem(storageKey) ?? "[]");
@@ -57,7 +57,6 @@ export default function Home() {
     const [mostrarTodas, setMostrarTodas] = useState(false);
     const [soFavoritas, setSoFavoritas] = useState(false);
     const [falhaHistorico, setFalhaHistorico] = useState(false);
-
     const entrada = useRef<HTMLTextAreaElement>(null);
     const lista = useRef<HTMLElement>(null);
     const microfone = useRef<{ gravador: MediaRecorder; stream: MediaStream; timer?: number } | null>(null);
@@ -256,14 +255,7 @@ export default function Home() {
         <div className="home">
             <Aside />
             <main className="content-home tux-home">
-                <header className="header-home">
-                    <span className="tux-pill" data-status={status} role="status">
-                        {status === "disponivel" ? <FiWifi /> : <FiWifiOff />}
-                        {{ verificando: "Verificando API", disponivel: "Assistente disponível", indisponivel: "Assistente indisponível" }[status]}
-                    </span>
-                    <span className="tux-pill tux-profile"><GoPerson /> Técnico FTTH</span>
-                </header>
-
+                <Header />
                 <section className="tux-hero" aria-labelledby="tux-titulo">
                     <div className="tux-hero-copy">
                         <Logo size={62} />
