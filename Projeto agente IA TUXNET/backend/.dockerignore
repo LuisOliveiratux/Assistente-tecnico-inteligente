@@ -1,0 +1,12 @@
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/venv/
+**/chroma_db/
+**/chroma_finalizacao*/
+**/data/
+**/markdown_exportados/
+**/*.pdf
+**/*.kml
+**/*.xlsx
+**/*.docx

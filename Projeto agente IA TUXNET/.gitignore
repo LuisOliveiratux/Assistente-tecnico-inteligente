@@ -1,0 +1,43 @@
+# Ambientes virtuais Python
+**/venv/
+**/venv_linux/
+**/.venv/
+
+# Dependências React
+**/node_modules/
+
+# Bancos vetoriais
+**/chroma_finalizacao/
+**/chroma_db/
+
+# Python
+**/__pycache__/
+*.pyc
+
+# React
+**/dist/
+**/build/
+
+# Segurança
+.env
+.env.*
+!.env.example
+
+# Dados locais e confidenciais da operação FTTH
+data/network/*
+!data/network/.gitkeep
+backend/data/
+backend/.env
+backend/.env.*
+model-cache/
+documents_data/
+postgres_data/
+
+# Imagens de protótipo são documentação, não arquivos de produção do app
+frontend/public/images/
+
+# Cópia de origem preservada fora da estrutura canônica: não publicar rede ou manuais internos
+/Projeto agente IA TUXNET/postgis-estudos/Redes em kml/
+/Projeto agente IA TUXNET/Docs/
+/Projeto agente IA TUXNET/Arquivos teoricos/
+/Projeto agente IA TUXNET/SENTIDO P.ALEGRE F31.sor.pdf

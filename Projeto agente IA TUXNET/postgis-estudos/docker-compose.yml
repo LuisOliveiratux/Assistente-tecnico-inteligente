@@ -1,15 +1,2 @@
-services:
-  db:
-    image: postgis/postgis:17-3.5
-    container_name: postgis_db
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: postgres
-      POSTGRES_DB: rede_ftthw
-    ports:
-      - "127.0.0.1:5433:5432"
-    volumes:
-      - postgis_data:/var/lib/postgresql/data
-
-volumes:
-  postgis_data:
+include:
+  - ../backend/docker-compose.yml
