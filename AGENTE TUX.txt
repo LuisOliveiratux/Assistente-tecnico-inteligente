@@ -1,0 +1,15 @@
+AGENTE TUX
+
+Documentação inicial
+Documentação do curso para retirada de dúvidas
+OTDR
+Planilha com informações das fibras
+Realização
+Documentação sobre procedimentos
+Como vai funcionar
+Ao técnico enviar alguma pergunta, será instanciado um chat para que não se perca o rumo das perguntas. Após a criação do chat haverá uma busca de contexto, onde a pergunta será transformada em um vetor numérico e será enviada para a função de recuperação (retriever) que faz a busca semântica e por similaridade.
+Ao encontrar o contexto que mais se enquadra, retorna os dados e envia a pergunta juntamente ao contexto recuperado no banco vetorial (vectorstore). Porque isso acontece?
+Porque as IAs trabalham com base dados, então quando lhe é perguntado algo extremamente pessoal, como o que acontece no último dia do mês na tux? Ela não irá saber e inventará, essas invenções são chamadas de alucinações.
+Então após as recuperações e envio de contexto para o modelo LLMs escolhido, ela irá responder ao técnico com base nas informações recuperadas.
+Ideia
+A ideia principal desse agente é que tire a sobrecarga de chamados dos setores de projetos e NOC.

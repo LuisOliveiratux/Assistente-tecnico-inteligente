@@ -1,6 +1,0 @@
-Metas
-1. Faça primeiro uma tela web com um botão de microfone.
-2. Converta a fala em texto e mostre a transcrição para o usuário confirmar ou corrigir.
-3. Envie o texto confirmado para seu RAG baseado no PDF.
-4. Mostre a resposta e permita ouvi-la com síntese de voz.
-5. Teste com perguntas reais, incluindo gírias, ruído, termos técnicos e perguntas incompletas. Registre erros para melhorar o sistema.

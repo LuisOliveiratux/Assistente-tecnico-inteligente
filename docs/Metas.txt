@@ -1,0 +1,6 @@
+Metas
+1. Faça primeiro uma tela web com um botão de microfone. Feito
+2. Converta a fala em texto e mostre a transcrição para o usuário confirmar ou corrigir. feito
+3. Envie o texto confirmado para seu RAG baseado no PDF. erro no armazenamento de chunks, os pdfs são anexados no banco, porém não é gerado chunks, nem embeddings
+4. Mostre a resposta e permita ouvi-la com síntese de voz. não feito
+5. Teste com perguntas reais, incluindo gírias, ruído, termos técnicos e perguntas incompletas. Registre erros para melhorar o sistema. erro na conexão com chat ollama
