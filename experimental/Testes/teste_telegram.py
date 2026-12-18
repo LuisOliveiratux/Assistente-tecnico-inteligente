@@ -1,13 +1,8 @@
 from telethon import TelegramClient, events
-
-api_id = 31151610          # Obtido em my.telegram.org
-api_hash = "c8766a96dbb6c0fcf318c99fb56b2835"  # Obtido em my.telegram.org
-# TUX - Alarmes  --->  -839210989
-# guilherme 37336899
-# guilherme "fef433b79de5b5c0b775980bdc45edde"
-# George = c8766a96dbb6c0fcf318c99fb56b2835
-# george = 31151610
-GRUPO_ORIGEM = -839210989  # ID do grupo ou @username
+import os
+api_id = os.environ['API_ID'] = os.environ.get('API_ID')
+api_hash = os.environ['API_HASH'] = os.environ.get('API_HASH')
+GRUPO_ORIGEM = os.environ['GRUPO_ORIGEM'] = os.environ.get('GRUPO_ORIGEM')
 PALAVRAS_CHAVE = ['olt campo limpo', 'interface up', 'equipamento up', 'equipamento fora', 'atualização ' ,'interface down']
 
 client = TelegramClient('sessao_filtro', api_id, api_hash)
