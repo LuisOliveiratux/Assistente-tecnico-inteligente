@@ -40,8 +40,8 @@ function detalheErro(error: unknown) {
 
 export default function Rede() {
     const { user } = useAuth();
-    const [cidade, setCidade] = useState("FSA");
-    const [cidadeAtiva, setCidadeAtiva] = useState("FSA");
+    const [cidade, setCidade] = useState("");
+    const [cidadeAtiva, setCidadeAtiva] = useState("");
     const [aba, setAba] = useState<"ctos" | "caixas">("ctos");
     const [ctos, setCtos] = useState<Cto[]>([]);
     const [caixas, setCaixas] = useState<Box[]>([]);

@@ -1,29 +1,180 @@
-.tux-network-intro h1 { font-size: clamp(1.45rem, 3vw, 2rem); }
-.tux-network-intro > p { margin-top: 7px; }
-.tux-network-imports { display: flex; flex-wrap: wrap; align-items: end; gap: 10px; margin-top: 16px; }
-.tux-network-imports label { flex-basis: 100%; font-weight: 700; }
-.tux-network-imports input:not([type="file"]) { width: 130px; padding: 9px; border: 1px solid var(--line); border-radius: 8px; }
-.tux-network-imports input[type="file"] { max-width: min(100%, 440px); }
-.tux-network-imports .tux-primary { justify-self: auto; }
-.tux-network-table { margin-top: 16px; }
-.tux-network-tabs { display: flex; gap: 7px; }
-.tux-network-tabs button, .tux-network-pagination button { border: 1px solid var(--line); border-radius: 20px; padding: 8px 13px; color: var(--purple); background: white; }
-.tux-network-tabs button[aria-selected="true"] { color: white; background: var(--purple); }
-.tux-network-pagination { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; }
-.tux-table-scroll { overflow-x: auto; margin-top: 12px; }
-.tux-table-scroll table { width: 100%; border-collapse: collapse; text-align: left; font-size: .88rem; }
-.tux-table-scroll th, .tux-table-scroll td { border-bottom: 1px solid var(--line); padding: 10px 8px; white-space: nowrap; }
-.tux-table-scroll th { color: #61517b; }
-.tux-box-list { display: grid; gap: 8px; margin-top: 12px; }
-.tux-box-list article { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
-.tux-box-toggle { display: flex; width: 100%; justify-content: space-between; align-items: center; gap: 12px; padding: 12px; border: 0; text-align: left; color: var(--purple); background: white; }
-.tux-box-toggle > span:first-child { display: grid; gap: 3px; }
-.tux-box-toggle small { color: #61517b; }
-.tux-fusions { display: grid; gap: 6px; padding: 12px; border-top: 1px solid var(--line); background: #fcfaff; font-size: .88rem; }
-.tux-network-pagination button:disabled { opacity: .5; cursor: default; }
-@media (max-width: 620px) {
-    .tux-network-imports { align-items: stretch; flex-direction: column; }
-    .tux-network-imports input:not([type="file"]) { width: 100%; }
-    .tux-network-imports .tux-primary { align-self: flex-start; }
+.tux-network-intro h1 {
+  font-size: clamp(1.45rem, 3vw, 2rem);
 }
-.tux-network-link{border:0;background:transparent;color:#52168e;text-align:left;font:inherit;cursor:pointer}.tux-network-link:hover{text-decoration:underline}.tux-fiber-trace{margin:14px 0;padding:14px;border:1px solid #e1d9f3;border-radius:10px;background:#faf7ff}.tux-fiber-trace h3{font-size:.95rem}.tux-fiber-trace p,.tux-fiber-trace small{color:#786d8e;font-size:.8rem}.tux-fiber-trace>div>button{border:1px solid #ded5ef;border-radius:18px;padding:6px 10px;background:white;color:#52168e}.tux-fiber-trace ol{display:grid;gap:8px;margin:12px 0 0;padding-left:24px}.tux-fiber-trace li{padding:8px;border-radius:7px;background:white;color:#38205f;font-size:.84rem}.tux-fusion-remove{margin-left:10px;border:0;background:transparent;color:#9c1d42;text-decoration:underline;font-size:.78rem}
+.tux-network-intro > p {
+  margin-top: 7px;
+}
+.tux-network-imports {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+  margin-top: 16px;
+}
+.tux-network-imports label {
+  flex-basis: 100%;
+  font-weight: 700;
+}
+.tux-network-imports input:not([type="file"]) {
+  width: 130px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.tux-network-imports input[type="file"] {
+  max-width: min(100%, 440px);
+}
+.tux-network-imports .tux-primary {
+  justify-self: auto;
+}
+.tux-network-table {
+  margin-top: 16px;
+}
+.tux-network-tabs {
+  display: flex;
+  gap: 7px;
+}
+.tux-network-tabs button,
+.tux-network-pagination button {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 8px 13px;
+  color: var(--purple);
+  background: white;
+}
+.tux-network-tabs button[aria-selected="true"] {
+  color: white;
+  background: var(--purple);
+}
+.tux-network-pagination {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 12px;
+}
+.tux-table-scroll {
+  overflow-x: auto;
+  margin-top: 12px;
+}
+.tux-table-scroll table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: left;
+  font-size: 0.88rem;
+}
+.tux-table-scroll th,
+.tux-table-scroll td {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 8px;
+  white-space: nowrap;
+}
+.tux-table-scroll th {
+  color: #61517b;
+}
+.tux-box-list {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.tux-box-list article {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.tux-box-toggle {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 0;
+  text-align: left;
+  color: var(--purple);
+  background: white;
+}
+.tux-box-toggle > span:first-child {
+  display: grid;
+  gap: 3px;
+}
+.tux-box-toggle small {
+  color: #61517b;
+}
+.tux-fusions {
+  display: grid;
+  gap: 6px;
+  padding: 12px;
+  border-top: 1px solid var(--line);
+  background: #fcfaff;
+  font-size: 0.88rem;
+}
+.tux-network-pagination button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+@media (max-width: 620px) {
+  .tux-network-imports {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .tux-network-imports input:not([type="file"]) {
+    width: 100%;
+  }
+  .tux-network-imports .tux-primary {
+    align-self: flex-start;
+  }
+}
+.tux-network-link {
+  border: 0;
+  background: transparent;
+  color: #52168e;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.tux-network-link:hover {
+  text-decoration: underline;
+}
+.tux-fiber-trace {
+  margin: 14px 0;
+  padding: 14px;
+  border: 1px solid #e1d9f3;
+  border-radius: 10px;
+  background: #faf7ff;
+}
+.tux-fiber-trace h3 {
+  font-size: 0.95rem;
+}
+.tux-fiber-trace p,
+.tux-fiber-trace small {
+  color: #786d8e;
+  font-size: 0.8rem;
+}
+.tux-fiber-trace > div > button {
+  border: 1px solid #ded5ef;
+  border-radius: 18px;
+  padding: 6px 10px;
+  background: white;
+  color: #52168e;
+}
+.tux-fiber-trace ol {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding-left: 24px;
+}
+.tux-fiber-trace li {
+  padding: 8px;
+  border-radius: 7px;
+  background: white;
+  color: #38205f;
+  font-size: 0.84rem;
+}
+.tux-fusion-remove {
+  margin-left: 10px;
+  border: 0;
+  background: transparent;
+  color: #9c1d42;
+  text-decoration: underline;
+  font-size: 0.78rem;
+}
