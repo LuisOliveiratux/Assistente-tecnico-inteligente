@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import logging
 import os
 import re
 import tempfile
@@ -24,6 +25,8 @@ from api.db import close_pool, connection, open_pool
 from api.auth import User, admin_user, current_user, hash_password, issue_token, seed_initial_admin, verify_password
 from api.documents import answer_question, index_document
 from api.network.kml_importer import parse_kml, to_copy_row
+
+logger = logging.getLogger("tuxnet.api")
 
 _whisper_lock = Lock()
 _whisper_instance = None
@@ -226,52 +229,61 @@ async def import_kml(file: UploadFile = File(...), _: User = Depends(admin_user)
     if not assets:
         raise HTTPException(status_code=422, detail="Nenhum elemento com geometria válida foi encontrado.")
 
-    await run_in_threadpool(_persist_kml_assets, assets)
+    persisted = await run_in_threadpool(_persist_kml_assets, assets)
+    logger.info("KML importado (%s): %s", filename, persisted)
     return {
         "filename": filename,
         "city_codes": sorted({asset.city_code for asset in assets}),
         "summary": summary.__dict__,
+        "persisted": persisted,
         "note": "Elementos sem padrão foram preservados como unknown/route; fibras e fusões não são inferidas do desenho.",
     }
 
 
-def _persist_kml_assets(assets):
-    # COPY + one set-based upsert keeps large KML imports practical and repeatable.
+def _persist_kml_assets(assets) -> dict[str, int]:
     with connection() as conn:
-        conn.execute("CREATE TEMP TABLE import_assets (city_code text, name text, asset_key text, kind text, wkt text, source_filename text, folder_path text, properties jsonb) ON COMMIT DROP")
-        with conn.cursor() as cur:
-            with cur.copy("COPY import_assets (city_code, name, asset_key, kind, wkt, source_filename, folder_path, properties) FROM STDIN") as copy:
-                for asset in assets:
-                    row = list(to_copy_row(asset))
-                    row[-1] = Jsonb(asset.properties)
-                    copy.write_row(row)
-        conn.execute(
-            """INSERT INTO network_assets (city_code, name, asset_key, kind, geom, source_filename, folder_path, properties)
-               SELECT city_code, name, asset_key, kind, ST_GeomFromText(wkt, 4326), source_filename, folder_path, properties
-               FROM import_assets
-               ON CONFLICT (city_code, asset_key) DO UPDATE SET
-                 name=EXCLUDED.name, kind=EXCLUDED.kind, geom=EXCLUDED.geom,
-                 source_filename=EXCLUDED.source_filename, folder_path=EXCLUDED.folder_path,
-                 properties=EXCLUDED.properties, imported_at=now()"""
-        )
-        conn.execute(
-            """INSERT INTO ctos (name, asset_id)
-               SELECT DISTINCT a.asset_key, a.id FROM network_assets a
-               JOIN import_assets i USING (city_code, asset_key) WHERE i.kind='cto'
-               ON CONFLICT (name) DO UPDATE SET asset_id=EXCLUDED.asset_id"""
-        )
-        conn.execute(
-            """INSERT INTO boxes (city_code, name, asset_id)
-               SELECT DISTINCT a.city_code, a.asset_key, a.id FROM network_assets a
-               JOIN import_assets i USING (city_code, asset_key) WHERE i.kind='box'
-               ON CONFLICT (city_code, name) DO UPDATE SET asset_id=EXCLUDED.asset_id"""
-        )
-        conn.execute(
-            """INSERT INTO network_cables (city_code, name, asset_id)
-               SELECT DISTINCT a.city_code, a.asset_key, a.id FROM network_assets a
-               JOIN import_assets i USING (city_code, asset_key) WHERE i.kind='cable'
-               ON CONFLICT (city_code, name) DO UPDATE SET asset_id=EXCLUDED.asset_id"""
-        )
+        with conn.transaction():
+            conn.execute("CREATE TEMP TABLE import_assets (city_code text, name text, asset_key text, kind text, wkt text, source_filename text, folder_path text, properties jsonb) ON COMMIT DROP")
+            with conn.cursor() as cur:
+                with cur.copy("COPY import_assets (city_code, name, asset_key, kind, wkt, source_filename, folder_path, properties) FROM STDIN") as copy:
+                    for asset in assets:
+                        row = list(to_copy_row(asset))
+                        row[-1] = Jsonb(asset.properties)
+                        copy.write_row(row)
+            assets_cur = conn.execute(
+                """INSERT INTO network_assets (city_code, name, asset_key, kind, geom, source_filename, folder_path, properties)
+                   SELECT city_code, name, asset_key, kind, ST_GeomFromText(wkt, 4326), source_filename, folder_path, properties
+                   FROM import_assets
+                   ON CONFLICT (city_code, asset_key) DO UPDATE SET
+                     name=EXCLUDED.name, kind=EXCLUDED.kind, geom=EXCLUDED.geom,
+                     source_filename=EXCLUDED.source_filename, folder_path=EXCLUDED.folder_path,
+                     properties=EXCLUDED.properties, imported_at=now()"""
+            )
+            ctos_cur = conn.execute(
+                """INSERT INTO ctos (name, asset_id)
+                   SELECT DISTINCT a.asset_key, a.id FROM network_assets a
+                   JOIN import_assets i USING (city_code, asset_key) WHERE i.kind='cto'
+                   ON CONFLICT (name) DO UPDATE SET asset_id=EXCLUDED.asset_id"""
+            )
+            boxes_cur = conn.execute(
+                """INSERT INTO boxes (city_code, name, asset_id)
+                   SELECT DISTINCT a.city_code, a.asset_key, a.id FROM network_assets a
+                   JOIN import_assets i USING (city_code, asset_key) WHERE i.kind='box'
+                   ON CONFLICT (city_code, name) DO UPDATE SET asset_id=EXCLUDED.asset_id"""
+            )
+            cables_cur = conn.execute(
+                """INSERT INTO network_cables (city_code, name, asset_id)
+                   SELECT DISTINCT a.city_code, a.asset_key, a.id FROM network_assets a
+                   JOIN import_assets i USING (city_code, asset_key) WHERE i.kind='cable'
+                   ON CONFLICT (city_code, name) DO UPDATE SET asset_id=EXCLUDED.asset_id"""
+            )
+        conn.commit()
+    return {
+        "network_assets": assets_cur.rowcount,
+        "ctos": ctos_cur.rowcount,
+        "boxes": boxes_cur.rowcount,
+        "network_cables": cables_cur.rowcount,
+    }
 
 
 @app.get("/api/network/assets")

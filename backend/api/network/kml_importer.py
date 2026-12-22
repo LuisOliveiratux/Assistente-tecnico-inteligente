@@ -3,6 +3,10 @@ from __future__ import annotations
 import json
 import re
 import xml.etree.ElementTree as ET
+try:
+    from defusedxml import ElementTree as SafeET
+except ImportError:
+    SafeET = ET
 from collections import Counter
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -134,14 +138,13 @@ def classify(name: str, geometry_type: str) -> tuple[str, str]:
     if geometry_type in {"LineString", "MultiLineString"}:
         if CABLE_MARKER.search(upper):
             return "cable", cleaned
-        # A drawn link is retained as geometry; it is not treated as a fiber splice.
         return "route", cleaned
 
     return "unknown", cleaned
 
 
 def parse_kml(data: bytes, filename: str) -> tuple[list[KmlAsset], ImportResult]:
-    root = ET.fromstring(data)
+    root = SafeET.fromstring(data)
     parents = {child: parent for parent in root.iter() for child in parent}
     placemarks = root.findall(".//k:Placemark", NS)
     city_code = city_code_from_filename(filename)
