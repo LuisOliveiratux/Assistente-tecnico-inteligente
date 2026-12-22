@@ -19,7 +19,7 @@ NS = {"k": KML_NS}
 CTO_ID = re.compile(r"^(?:CTO-)?([A-Z0-9]+_R\d+_CT\d+)(?:$|[./\s-])", re.IGNORECASE)
 BOX_MARKER = re.compile(r"(?:^|[-_])(?:EM(?:_EX)?[A-Z0-9.]*|CD[A-Z0-9.]*|CEO(?:_[A-Z0-9.]+)?)(?:$|[-_/ .])", re.IGNORECASE)
 CABLE_MARKER = re.compile(r"(?:^|_)(?:DT\d*|AL\d*)(?:_|$)", re.IGNORECASE)
-
+SPLITTER_MARKER = re.compile(r"\b(PLC\s*1\s*[xX/]\s*\d+)\b", re.IGNORECASE)
 
 @dataclass(frozen=True)
 class KmlAsset:
@@ -181,7 +181,10 @@ def parse_kml(data: bytes, filename: str) -> tuple[list[KmlAsset], ImportResult]
             if key:
                 properties[key] = value
         properties.update({"original_name": original_name, "geometry_type": geom.geom_type})
-
+        if kind == "cto":
+            splitter_match = SPLITTER_MARKER.search(original_name)
+            if splitter_match:
+                properties["splitter_type"] = re.sub(r"\s+", " ", splitter_match.group(1).strip().upper()).replace(" ", " ").replace("/", "X")
         record = KmlAsset(
             city_code=_feature_city_code(city_code, asset_key),
             name=original_name,

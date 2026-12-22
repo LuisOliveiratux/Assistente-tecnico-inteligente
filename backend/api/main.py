@@ -343,31 +343,51 @@ def create_network_point(payload: NetworkItemInput, kind: str = Query(..., patte
     return {"asset_id": asset["id"], "item": result}
 
 
+def _get_cto(conn, name: str):
+    row = conn.execute(
+        """SELECT c.name, a.city_code, nf.name AS feeder_cable, c.feeder_fiber_number,
+                  ff.color AS feeder_fiber_color,
+                  c.splitter_type, c.customer_count, c.signal_dbm, c.signal_updated_at,
+                  c.zabbix_item_id, ST_AsGeoJSON(a.geom)::jsonb AS geometry
+           FROM ctos c JOIN network_assets a ON a.id=c.asset_id
+           LEFT JOIN network_cables nf ON nf.id=c.feeder_cable_id
+           LEFT JOIN cable_fibers ff ON ff.cable_id=c.feeder_cable_id AND ff.fiber_number=c.feeder_fiber_number
+           WHERE c.name=%s""",
+        (name,),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="CTO não encontrada.")
+    return row
+
 @app.put("/api/network/ctos/{name}")
 def update_cto(name: str, payload: CtoUpdate, _: User = Depends(admin_user)):
+    provided = payload.model_dump(exclude_unset=True)
     with connection() as conn:
         row = conn.execute("SELECT name FROM ctos WHERE name=%s", (name,)).fetchone()
         if row is None:
             raise HTTPException(status_code=404, detail="CTO não encontrada.")
-        cable_id = None
-        if payload.feeder_cable:
+        updates: list[str] = []
+        params: list = []
+        if "feeder_cable" in provided and provided["feeder_cable"]:
             asset = conn.execute("SELECT city_code FROM network_assets WHERE asset_key=%s AND kind='cto' LIMIT 1", (name,)).fetchone()
-            cable = conn.execute("SELECT id FROM network_cables WHERE city_code=%s AND name=%s", (asset["city_code"], payload.feeder_cable.strip())).fetchone()
+            cable = conn.execute("SELECT id FROM network_cables WHERE city_code=%s AND name=%s", (asset["city_code"], provided["feeder_cable"].strip())).fetchone()
             if cable is None:
                 raise HTTPException(status_code=422, detail="Cabo não encontrado nessa cidade.")
             cable_id = cable["id"]
-            if payload.feeder_fiber_number is not None and conn.execute(
-                "SELECT 1 FROM cable_fibers WHERE cable_id=%s AND fiber_number=%s", (cable_id, payload.feeder_fiber_number)
+            if provided.get("feeder_fiber_number") is not None and conn.execute(
+                "SELECT 1 FROM cable_fibers WHERE cable_id=%s AND fiber_number=%s", (cable_id, provided["feeder_fiber_number"])
             ).fetchone() is None:
                 raise HTTPException(status_code=422, detail="A fibra informada não está cadastrada nesse cabo.")
-        conn.execute(
-            """UPDATE ctos SET feeder_cable_id=COALESCE(%s,feeder_cable_id),
-               feeder_fiber_number=COALESCE(%s,feeder_fiber_number),splitter_type=%s,
-               customer_count=%s,zabbix_item_id=%s WHERE name=%s""",
-            (cable_id, payload.feeder_fiber_number, payload.splitter_type, payload.customer_count,
-             payload.zabbix_item_id, name),
-        )
-    return get_cto(name)
+            updates.append("feeder_cable_id=%s")
+            params.append(cable_id)
+        for field in ("feeder_fiber_number", "splitter_type", "customer_count", "zabbix_item_id"):
+            if field in provided:
+                updates.append(f"{field}=%s")
+                params.append(provided[field])
+        if updates:
+            params.append(name)
+            conn.execute(f"UPDATE ctos SET {', '.join(updates)} WHERE name=%s", params)
+        return _get_cto(conn, name)
 
 
 @app.put("/api/network/boxes/{box_id}")
@@ -415,20 +435,7 @@ def list_ctos(
 @app.get("/api/network/ctos/{name}")
 def get_cto(name: str, _: User = Depends(current_user)):
     with connection() as conn:
-        row = conn.execute(
-            """SELECT c.name, a.city_code, nf.name AS feeder_cable, c.feeder_fiber_number,
-                      ff.color AS feeder_fiber_color,
-                      c.splitter_type, c.customer_count, c.signal_dbm, c.signal_updated_at,
-                      c.zabbix_item_id, ST_AsGeoJSON(a.geom)::jsonb AS geometry
-               FROM ctos c JOIN network_assets a ON a.id=c.asset_id
-               LEFT JOIN network_cables nf ON nf.id=c.feeder_cable_id
-               LEFT JOIN cable_fibers ff ON ff.cable_id=c.feeder_cable_id AND ff.fiber_number=c.feeder_fiber_number
-               WHERE c.name=%s""",
-            (name,),
-        ).fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="CTO não encontrada.")
-    return row
+       return _get_cto(conn, name)
 
 
 @app.get("/api/network/ctos/{name}/fiber-path")
@@ -641,7 +648,7 @@ def import_fibers(file: UploadFile = File(...), _: User = Depends(admin_user)):
                        ON CONFLICT (city_code,name) DO UPDATE SET
                          asset_id=COALESCE(EXCLUDED.asset_id,network_cables.asset_id),
                          fiber_count=COALESCE(EXCLUDED.fiber_count,network_cables.fiber_count)""",
-                    (city, name, asset["id"] if asset else None, int(count) if count is not None else None),
+                    (city, name, asset["id"] if asset else None, int(float(count)) if count else None),
                 )
                 counts["cables"] += 1
 
