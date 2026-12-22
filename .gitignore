@@ -1,3 +1,15 @@
+--- a/.gitignore
++++ b/.gitignore
+@@ -34,10 +34,15 @@
+ postgres_data/
+ 
+ 
++
++# Sessões Telegram e KMLs experimentais internos
++data/telegram/
++*.session
++experimental/postgis-estudos/Redes em kml/
+
 # Ambientes virtuais Python
 **/venv/
 **/venv_linux/
@@ -35,6 +47,7 @@ postgres_data/
 
 # Imagens de protótipo são documentação, não arquivos de produção do app
 frontend/public/images/
++frontend/front end/public/images/
 
 # Cópia de origem preservada fora da estrutura canônica: não publicar rede ou manuais internos
 /Projeto agente IA TUXNET/postgis-estudos/Redes em kml/
