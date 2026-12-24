@@ -13,7 +13,7 @@ from pathlib import Path
 from threading import Lock
 from uuid import UUID, uuid4
 
-from fastapi import BackgroundTasks, Depends, FastAPI, File, Header, HTTPException, Query, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.concurrency import run_in_threadpool
@@ -69,10 +69,12 @@ app.add_middleware(
 
 class AssistantQuestion(BaseModel):
     question: str = Field(min_length=2, max_length=4000)
+    conversation_id: UUID | None = None
 
 
 class LegacyAssistantQuestion(BaseModel):
     pergunta: str = Field(min_length=2, max_length=4000)
+    conversation_id: UUID | None = None
 
 
 class LoginRequest(BaseModel):
@@ -124,7 +126,81 @@ class TelegramWebhook(BaseModel):
     update_id: int | None = None
     message: dict | None = None
     channel_post: dict | None = None
+class ConversationCreate(BaseModel):
+    title: str | None = Field(default=None, max_length=160)
 
+
+@app.get("/api/conversations")
+def list_conversations(
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    user: User = Depends(current_user),
+):
+    with connection() as conn:
+        rows = conn.execute(
+            """SELECT c.id, c.title, c.created_at, c.updated_at,
+                      COUNT(m.id) AS message_count,
+                      (SELECT left(m2.content, 160) FROM messages m2
+                       WHERE m2.conversation_id = c.id
+                       ORDER BY m2.created_at DESC, m2.id DESC LIMIT 1) AS last_message_preview
+               FROM conversations c
+               LEFT JOIN messages m ON m.conversation_id = c.id
+               WHERE c.user_id = %s
+               GROUP BY c.id
+               ORDER BY c.updated_at DESC
+               LIMIT %s OFFSET %s""",
+            (user.id, limit, offset),
+        ).fetchall()
+    return {"items": rows, "limit": limit, "offset": offset}
+
+
+@app.post("/api/conversations", status_code=201)
+def create_conversation(
+    payload: ConversationCreate | None = None,
+    user: User = Depends(current_user),
+):
+    title = (payload.title.strip() if payload and payload.title else "") or "Nova conversa"
+    conv_id = uuid4()
+    with connection() as conn:
+        row = conn.execute(
+            """INSERT INTO conversations (id, user_id, title)
+               VALUES (%s, %s, %s)
+               RETURNING id, title, created_at, updated_at""",
+            (conv_id, user.id, title),
+        ).fetchone()
+    return row
+
+
+@app.get("/api/conversations/{conversation_id}")
+def get_conversation(conversation_id: UUID, user: User = Depends(current_user)):
+    with connection() as conn:
+        conv = conn.execute(
+            """SELECT id, user_id, title, created_at, updated_at
+               FROM conversations WHERE id = %s""",
+            (conversation_id,),
+        ).fetchone()
+        if conv is None or (conv["user_id"] != user.id and user.role != "admin"):
+            raise HTTPException(status_code=404, detail="Conversa não encontrada.")
+        messages = conn.execute(
+            """SELECT id, role, content, sources, origin, created_at
+               FROM messages
+               WHERE conversation_id = %s
+               ORDER BY created_at ASC, id ASC""",
+            (conversation_id,),
+        ).fetchall()
+    return {**conv, "messages": messages}
+
+
+@app.delete("/api/conversations/{conversation_id}")
+def delete_conversation(conversation_id: UUID, user: User = Depends(current_user)):
+    with connection() as conn:
+        deleted = conn.execute(
+            "DELETE FROM conversations WHERE id = %s AND user_id = %s RETURNING id",
+            (conversation_id, user.id),
+        ).fetchone()
+    if deleted is None:
+        raise HTTPException(status_code=404, detail="Conversa não encontrada.")
+    return {"deleted": True}
 
 def _safe_filename(name: str) -> str:
     return Path(name.replace("\\", "/")).name[:240] or "arquivo"
@@ -454,10 +530,10 @@ def trace_cto_fiber_path(name: str, _: User = Depends(current_user)):
         if root["fiber_id"] is None:
             return {"cto": name, "traceable": False, "reason": "Fibra alimentadora ainda não foi cadastrada.", "path": []}
         path = conn.execute(
-            """WITH RECURSIVE trace(fiber_id,hop,visited,via_box_id) AS (
-                   SELECT %s::bigint,0,ARRAY[%s::bigint],NULL::bigint
+            """WITH RECURSIVE trace(fiber_id,hop,visited,via_box_id,connection_id) AS (
++                  SELECT %s::bigint,0,ARRAY[%s::bigint],NULL::bigint,NULL::bigint
                    UNION ALL
-                   SELECT fc.incoming_fiber_id,t.hop+1,t.visited||fc.incoming_fiber_id,fc.box_id
+                   SELECT fc.incoming_fiber_id,t.hop+1,t.visited||fc.incoming_fiber_id,fc.box_id,fc.id
                    FROM trace t JOIN fiber_connections fc ON fc.outgoing_fiber_id=t.fiber_id
                    WHERE t.hop<100 AND NOT fc.incoming_fiber_id=ANY(t.visited)
                )
@@ -468,14 +544,48 @@ def trace_cto_fiber_path(name: str, _: User = Depends(current_user)):
                JOIN network_cables cable ON cable.id=fiber.cable_id
                LEFT JOIN network_assets cable_asset ON cable_asset.id=cable.asset_id
                LEFT JOIN boxes box ON box.id=t.via_box_id
-               LEFT JOIN fiber_connections fc ON fc.box_id=t.via_box_id
-                    AND fc.incoming_fiber_id=t.fiber_id
+               LEFT JOIN fiber_connections fc ON fc.id=t.connection_id
                ORDER BY t.hop""",
             (root["fiber_id"], root["fiber_id"]),
         ).fetchall()
     return {"cto": name, "traceable": len(path)>0, "path_from_cto": path,
             "note": "O caminho usa apenas fusões cadastradas. Comprimentos são do traçado KML completo de cada cabo, não uma calibração de distância OTDR."}
 
+@app.get("/api/admin/conversations")
+def admin_list_conversations(
+    user_id: int | None = None,
+    search: str | None = Query(default=None, max_length=120),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(admin_user),
+):
+    filters: list[str] = []
+    params: list = []
+    if user_id is not None:
+        filters.append("c.user_id = %s")
+        params.append(user_id)
+    if search and search.strip():
+        term = f"%{search.strip()}%"
+        filters.append("(c.title ILIKE %s OR u.name ILIKE %s OR u.email ILIKE %s)")
+        params.extend([term, term, term])
+    where = f"WHERE {' AND '.join(filters)}" if filters else ""
+    with connection() as conn:
+        rows = conn.execute(
+            f"""SELECT c.id, c.title, c.user_id, u.name AS user_name, u.email AS user_email,
+                       COUNT(m.id) AS message_count, c.created_at, c.updated_at,
+                       (SELECT left(m2.content, 160) FROM messages m2
+                        WHERE m2.conversation_id = c.id AND m2.role = 'user'
+                        ORDER BY m2.created_at ASC, m2.id ASC LIMIT 1) AS first_question_preview
+                FROM conversations c
+                JOIN users u ON u.id = c.user_id
+                LEFT JOIN messages m ON m.conversation_id = c.id
+                {where}
+                GROUP BY c.id, u.name, u.email
+                ORDER BY c.updated_at DESC
+                LIMIT %s OFFSET %s""",
+            [*params, limit, offset],
+        ).fetchall()
+    return {"items": rows, "limit": limit, "offset": offset}
 
 @app.get("/api/network/boxes")
 def list_boxes(
@@ -490,9 +600,14 @@ def list_boxes(
     if city_code:
         filters.append("b.city_code=%s")
         params.append(city_code.upper())
-    if search:
-        filters.append("b.name ILIKE %s")
-        params.append(f"%{search}%")
+    if search and search.strip():
+        term = search.strip()
+        if term.isdigit():
+            filters.append("(b.name ILIKE %s OR CAST(b.id AS TEXT) = %s)")
+            params.extend([f"%{term}%", term])
+        else:
+            filters.append("b.name ILIKE %s")
+            params.append(f"%{term}%")
     where = f"WHERE {' AND '.join(filters)}" if filters else ""
     with connection() as conn:
         rows = conn.execute(
@@ -875,38 +990,97 @@ def telegram_events(limit: int = Query(default=100, ge=1, le=500), _: User = Dep
         ).fetchall()
     return {"items": rows}
 
+def _ensure_conversation(conn, user_id: int, conversation_id: UUID | None, first_question: str) -> UUID:
+    if conversation_id is None:
+        conv_id = uuid4()
+        title = (first_question.strip()[:80] or "Nova conversa")
+        conn.execute(
+            "INSERT INTO conversations (id, user_id, title) VALUES (%s, %s, %s)",
+            (conv_id, user_id, title),
+        )
+        return conv_id
+    row = conn.execute(
+        "UPDATE conversations SET updated_at=now() WHERE id=%s AND user_id=%s RETURNING id",
+        (conversation_id, user_id),
+    ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Conversa não encontrada.")
+    return row["id"]
 
+
+def _save_turn(user_id: int, conversation_id: UUID | None, question: str, answer: str, sources: list, origin: str = "text") -> UUID:
+    with connection() as conn:
+        with conn.transaction():
+            conv_id = _ensure_conversation(conn, user_id, conversation_id, question)
+            conn.execute(
+                "INSERT INTO messages (conversation_id, role, content, origin) VALUES (%s, 'user', %s, %s)",
+                (conv_id, question, origin),
+            )
+            conn.execute(
+                "INSERT INTO messages (conversation_id, role, content, sources, origin) VALUES (%s, 'assistant', %s, %s, %s)",
+                (conv_id, answer, Jsonb(sources), origin),
+            )
+            conn.execute("UPDATE conversations SET updated_at=now() WHERE id=%s", (conv_id,))
+    return conv_id
+
+
+def _validate_conversation_owner(user_id: int, conversation_id: UUID | None) -> None:
+    if conversation_id is None:
+        return
+    with connection() as conn:
+        row = conn.execute(
+            "SELECT 1 FROM conversations WHERE id=%s AND user_id=%s",
+            (conversation_id, user_id),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Conversa não encontrada.")
+    
 @app.post("/api/assistant/ask")
-def ask_assistant(payload: AssistantQuestion, _: User = Depends(current_user)):
+def ask_assistant(payload: AssistantQuestion, user: User = Depends(current_user)):
+    question = payload.question.strip()
+    _validate_conversation_owner(user.id, payload.conversation_id)
     try:
-        return answer_question(payload.question.strip())
+        result = answer_question(question)
     except Exception as exc:
         # Don't return connection details, credentials, or local paths to the UI.
         raise HTTPException(status_code=503, detail="Não foi possível consultar a base vetorial ou o Ollama local.") from exc
 
-
-def _legacy_response(question: str) -> dict:
-    result = answer_question(question.strip())
+    conv_id = _save_turn(user.id, payload.conversation_id, question, result["answer"], result["sources"], origin="text")
+    return {**result, "conversation_id": str(conv_id)}
+def _legacy_response(question: str, user_id: int, conversation_id: UUID | None, origin: str = "text") -> dict:
+    clean_question = question.strip()
+    result = answer_question(clean_question)
+    fontes = [
+        {"conteudo": "", "metadados": {"source": item["filename"], "chunk": item["chunk"]}}
+        for item in result["sources"]
+    ]
+    conv_id = _save_turn(user_id, conversation_id, clean_question, result["answer"], fontes, origin=origin)
     return {
         "resposta": result["answer"],
-        "fontes": [
-            {"conteudo": "", "metadados": {"source": item["filename"], "chunk": item["chunk"]}}
-            for item in result["sources"]
-        ],
+        "fontes": fontes,
+        "conversation_id": str(conv_id),
     }
 
 
 @app.post("/api/assistente/perguntar")
-def ask_assistant_legacy(payload: LegacyAssistantQuestion, _: User = Depends(current_user)):
+def ask_assistant_legacy(payload: LegacyAssistantQuestion, user: User = Depends(current_user)):
+    _validate_conversation_owner(user.id, payload.conversation_id)
     try:
-        return _legacy_response(payload.pergunta)
+        return _legacy_response(payload.pergunta, user.id, payload.conversation_id, origin="text")
+    except HTTPException:
+        raise
     except Exception as exc:
         raise HTTPException(status_code=503, detail="Não foi possível consultar a base vetorial ou o Ollama local.") from exc
 
 
 @app.post("/api/assistente/audio")
-async def ask_assistant_audio(audio: UploadFile = File(...), _: User = Depends(current_user)):
+async def ask_assistant_audio(
+    audio: UploadFile = File(...),
+    conversation_id: UUID | None = Form(default=None),
+    user: User = Depends(current_user),
+    ):
     """Transcribe with local faster-whisper, then run the same pgvector RAG flow."""
+    _validate_conversation_owner(user.id, conversation_id)
     suffix = Path(_safe_filename(audio.filename or "audio.webm")).suffix or ".webm"
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as temporary:
         audio_path = Path(temporary.name)
@@ -921,7 +1095,7 @@ async def ask_assistant_audio(audio: UploadFile = File(...), _: User = Depends(c
         transcript = await run_in_threadpool(_transcribe_audio, audio_path)
         if not transcript:
             raise HTTPException(status_code=422, detail="Não foi possível reconhecer fala nesse áudio.")
-        result = await run_in_threadpool(_legacy_response, transcript)
+        result = await run_in_threadpool(_legacy_response, transcript, user.id, conversation_id, "voice")
         return {"transcricao": transcript, **result}
     except HTTPException:
         raise
@@ -954,6 +1128,18 @@ def _whisper_model():
             )
     return _whisper_instance
 
+@app.delete("/api/documents/{document_id}")
+def delete_document(document_id: UUID, _: User = Depends(admin_user)):
+    with connection() as conn:
+        row = conn.execute(
+            "DELETE FROM documents WHERE id=%s RETURNING stored_path",
+            (document_id,),
+        ).fetchone()
+    if row is None:
+        raise HTTPException(status_code=404, detail="Documento não encontrado.")
+    if row["stored_path"]:
+        Path(row["stored_path"]).unlink(missing_ok=True)
+    return {"deleted": True}
 
 @app.get("/")
 def root():

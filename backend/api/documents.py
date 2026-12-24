@@ -7,8 +7,6 @@ from threading import Lock
 from uuid import UUID
 
 import httpx
-from pgvector import Vector
-
 from api.db import connection
 
 
@@ -104,8 +102,8 @@ def index_document(document_id: UUID, path: Path) -> None:
             insert_sql = """INSERT INTO document_chunks
                 (document_id, chunk_index, content, metadata, embedding)
                 VALUES (%s, %s, %s, %s::jsonb, %s)"""
-            for params in rows:
-                conn.execute(insert_sql, params)
+            with conn.cursor() as cur:
+                cur.executemany(insert_sql, rows)
             conn.execute(
                 "UPDATE documents SET status='ready', indexed_at=now(), error_message=NULL WHERE id=%s",
                 (document_id,),
