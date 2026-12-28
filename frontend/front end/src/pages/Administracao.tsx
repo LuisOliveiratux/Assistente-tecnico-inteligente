@@ -31,6 +31,35 @@ type NetworkPoint = {
   latitude: number;
   kind: "cto" | "box";
 };
+
+type BoxOption = {
+  id: number;
+  city_code: string;
+  name: string;
+  fusion_description?: string | null;
+};
+type AdminConversation = {
+  id: string;
+  title: string;
+  user_id: number;
+  user_name: string;
+  user_email: string;
+  message_count: number;
+  created_at: string;
+  updated_at: string;
+  first_question_preview?: string | null;
+};
+type ConversationMessage = {
+  id?: string;
+  role: string;
+  content: string;
+  created_at: string;
+};
+type ConversationDetail = {
+  id: string;
+  title: string;
+  messages: ConversationMessage[];
+};
 const initialPoint: NetworkPoint = {
   city_code: "FSA",
   name: "",
@@ -44,7 +73,7 @@ const errorText = (error: unknown) =>
     : "Não foi possível concluir a operação.";
 
 export default function Administracao() {
-  const [aba, setAba] = useState<"rede" | "usuarios" | "telegram">("rede");
+  const [aba, setAba] = useState<"rede" | "usuarios" | "telegram" | "pesquisas">("rede");
   const [usuarios, setUsuarios] = useState<TeamUser[]>([]);
   const [eventos, setEventos] = useState<EventRow[]>([]);
   const [ponto, setPonto] = useState(initialPoint);
@@ -56,6 +85,8 @@ export default function Administracao() {
   const [zabbixItem, setZabbixItem] = useState("");
   const [descricaoCaixa, setDescricaoCaixa] = useState("");
   const [boxId, setBoxId] = useState("");
+  const [boxSearch, setBoxSearch] = useState("");
+  const [boxOptions, setBoxOptions] = useState<BoxOption[]>([]);
   const [fusion, setFusion] = useState({
     incoming_cable: "",
     incoming_fiber_number: "",
@@ -73,6 +104,10 @@ export default function Administracao() {
   const [alert, setAlert] = useState("");
   const [failure, setFailure] = useState("");
   const [busy, setBusy] = useState(false);
+  const [conversas, setConversas] = useState<AdminConversation[]>([]);
+  const [filtroUsuario, setFiltroUsuario] = useState("");
+  const [buscaConversa, setBuscaConversa] = useState("");
+  const [conversaSelecionada, setConversaSelecionada] = useState<ConversationDetail | null>(null);
 
   const load = useCallback(async () => {
     try {
@@ -91,6 +126,50 @@ export default function Administracao() {
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    if (aba !== "rede") return;
+    let active = true;
+    const handle = window.setTimeout(() => {
+      api
+        .get<{ items: BoxOption[] }>("/network/boxes", {
+          params: boxSearch.trim() ? { search: boxSearch.trim() } : undefined,
+        })
+        .then(({ data }) => {
+          if (active) setBoxOptions(data.items ?? []);
+        })
+        .catch(() => {
+          if (active) setBoxOptions([]);
+        });
+    }, 200);
+    return () => {
+      active = false;
+      window.clearTimeout(handle);
+    };
+  }, [aba, boxSearch]);
+
+  useEffect(() => {
+    if (aba !== "pesquisas") return;
+    let active = true;
+    const handle = window.setTimeout(() => {
+      api
+        .get<{ items: AdminConversation[] }>("/admin/conversations", {
+          params: {
+            ...(filtroUsuario ? { user_id: Number(filtroUsuario) } : {}),
+            ...(buscaConversa.trim() ? { search: buscaConversa.trim() } : {}),
+          },
+        })
+        .then(({ data }) => {
+          if (active) setConversas(data.items ?? []);
+        })
+        .catch((error) => {
+          if (active) setFailure(errorText(error));
+        });
+    }, 200);
+    return () => {
+      active = false;
+      window.clearTimeout(handle);
+    };
+  }, [aba, filtroUsuario, buscaConversa]);
 
   async function run(operation: () => Promise<unknown>, done: string) {
     setBusy(true);
@@ -106,6 +185,17 @@ export default function Administracao() {
       setBusy(false);
     }
   }
+
+  async function openConversation(id: string) {
+    setFailure("");
+    try {
+      const { data } = await api.get<ConversationDetail>(`/conversations/${id}`);
+      setConversaSelecionada(data);
+    } catch (error) {
+      setFailure(errorText(error));
+    }
+  }
+  
   async function addPoint(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     await run(
@@ -213,6 +303,13 @@ export default function Administracao() {
             onClick={() => setAba("telegram")}
           >
             Alertas Telegram
+          </button>
+          <button
+            role="tab"
+            aria-selected={aba === "pesquisas"}
+            onClick={() => setAba("pesquisas")}
+          >
+            Pesquisas dos usuários
           </button>
         </div>
         {alert && (
@@ -382,15 +479,27 @@ export default function Administracao() {
               </p>
               <form className="tux-admin-form" onSubmit={saveBox}>
                 <label>
-                  ID da caixa
+                  Buscar caixa (ID ou nome)
                   <input
-                    required
-                    type="number"
-                    min="1"
-                    value={boxId}
-                    placeholder="ID mostrado na lista da Rede FTTH"
-                    onChange={(e) => setBoxId(e.target.value)}
+                    value={boxSearch}
+                    placeholder="Digite o nome ou ID da caixa"
+                    onChange={(e) => setBoxSearch(e.target.value)}
                   />
+                </label>
+                <label>
+                  Caixa selecionada
+                  <select
+                    required
+                    value={boxId}
+                    onChange={(e) => setBoxId(e.target.value)}
+                  >
+                    <option value="">Selecione uma caixa</option>
+                    {boxOptions.map((item) => (
+                      <option key={item.id} value={String(item.id)}>
+                        {item.id} - {item.name} ({item.city_code})
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label>
                   Descrição da rota e das fusões
@@ -415,14 +524,27 @@ export default function Administracao() {
               </p>
               <form className="tux-admin-form" onSubmit={addFusion}>
                 <label>
-                  ID da caixa
+                  Buscar caixa (ID ou nome)
                   <input
+                    value={boxSearch}
+                    placeholder="Digite o nome ou ID da caixa"
+                    onChange={(e) => setBoxSearch(e.target.value)}
+                  />
+                </label>
+                <label>
+                  Caixa selecionada
+                  <select
                     required
-                    type="number"
-                    min="1"
                     value={boxId}
                     onChange={(e) => setBoxId(e.target.value)}
-                  />
+                  >
+                    <option value="">Selecione uma caixa</option>
+                    {boxOptions.map((item) => (
+                      <option key={item.id} value={String(item.id)}>
+                        {item.id} - {item.name} ({item.city_code})
+                      </option>
+                    ))}
+                  </select>
                 </label>
                 <label>
                   Cabo de entrada
@@ -693,6 +815,93 @@ export default function Administracao() {
                 Ainda não chegaram mensagens. Os alertas passam a aparecer
                 depois de configurar o bot no grupo.
               </p>
+            )}
+          </section>
+        )}
+        {aba === "pesquisas" && (
+          <section className="tux-card tux-telegram-panel">
+            <div className="tux-row">
+              <div>
+                <h2>Pesquisas dos usuários</h2>
+                <p>Consulte as conversas registradas pelos técnicos no assistente.</p>
+              </div>
+            </div>
+            <div className="tux-admin-form">
+              <label>
+                Usuário
+                <select
+                  value={filtroUsuario}
+                  onChange={(e) => setFiltroUsuario(e.target.value)}
+                >
+                  <option value="">Todos os usuários</option>
+                  {usuarios.map((u) => (
+                    <option key={u.id} value={String(u.id)}>
+                      {u.name} ({u.email})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Buscar por título ou pergunta
+                <input
+                  value={buscaConversa}
+                  placeholder="Filtrar conversas..."
+                  onChange={(e) => setBuscaConversa(e.target.value)}
+                />
+              </label>
+            </div>
+            {conversas.length ? (
+              <div className="tux-table-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Usuário</th>
+                      <th>Título/Pergunta</th>
+                      <th>Mensagens</th>
+                      <th>Data</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {conversas.map((conv) => (
+                      <tr
+                        key={conv.id}
+                        style={{ cursor: "pointer" }}
+                        onClick={() => void openConversation(conv.id)}
+                      >
+                        <td>{conv.user_name} ({conv.user_email})</td>
+                        <td>{conv.first_question_preview || conv.title}</td>
+                        <td>{conv.message_count}</td>
+                        <td>{new Date(conv.updated_at || conv.created_at).toLocaleString("pt-BR")}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <p className="tux-empty">Nenhuma pesquisa encontrada.</p>
+            )}
+            {conversaSelecionada && (
+              <div className="tux-card" style={{ marginTop: "1rem" }}>
+                <div className="tux-row">
+                  <h3>{conversaSelecionada.title}</h3>
+                  <button
+                    type="button"
+                    className="tux-secondary"
+                    onClick={() => setConversaSelecionada(null)}
+                  >
+                    Fechar
+                  </button>
+                </div>
+                {conversaSelecionada.messages.map((msg, idx) => (
+                  <article key={msg.id ?? idx} style={{ marginTop: "0.75rem" }}>
+                    <strong>
+                      {msg.role === "user" ? "Usuário" : "Assistente"} ·{" "}
+                      {new Date(msg.created_at).toLocaleString("pt-BR")}
+                    </strong>
+                    <p>{msg.content}</p>
+                  </article>
+                ))}
+              </div>
             )}
           </section>
         )}

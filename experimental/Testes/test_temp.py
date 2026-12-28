@@ -1,7 +1,8 @@
 from telethon import TelegramClient
+import os
 
-api_id = 31151610
-api_hash = 'c8766a96dbb6c0fcf318c99fb56b2835'
+api_id = os.getenv('API_ID')
+api_hash = os.getenv('API_HASH')
 
 with TelegramClient('sessao_filtro', api_id, api_hash) as client:
     for dialog in client.iter_dialogs():

@@ -6,6 +6,7 @@ import {
   FileText,
   Search,
   Star,
+  Trash2,
   UploadCloud,
 } from "lucide-react";
 import { api } from "../lib/api";
@@ -163,6 +164,23 @@ export default function Manuais() {
       setError("Não foi possível salvar o arquivo para uso offline.");
     }
   }
+  async function removeDocument(doc: Documento) {
+    if (!window.confirm(`Excluir o documento "${doc.original_filename}"?`)) return;
+    setError("");
+    setNotice("");
+    try {
+      await api.delete(`/documents/${doc.id}`);
+      setDocuments((current) => current.filter((item) => item.id !== doc.id));
+      setNotice(`Documento "${doc.original_filename}" excluído com sucesso.`);
+    } catch (err) {
+      setError(
+        axios.isAxiosError(err) &&
+          typeof err.response?.data?.detail === "string"
+          ? err.response.data.detail
+          : "Não foi possível excluir o documento.",
+      );
+     }
+   }
   function toggleFavorite(id: string) {
     setFavorites((current) => {
       const next = current.includes(id)
@@ -340,6 +358,15 @@ export default function Manuais() {
                   >
                     <Download />
                   </button>
+                  {user?.role === "admin" && (
+                    <button
+                      aria-label="Excluir documento"
+                      title="Excluir"
+                      onClick={() => void removeDocument(doc)}
+                    >
+                      <Trash2 /> Excluir
+                    </button>
+                  )}
                 </div>
               </article>
             ))}

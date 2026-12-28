@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import axios from "axios";
 import {
   BookOpenText,
@@ -20,7 +21,19 @@ import Header from "../componentes/Header";
 import "./Home.css";
 import "./Assistente.css";
 
-type Answer = { resposta: string; transcricao?: string; fontes?: Fonte[] };
+type Answer = { resposta: string; transcricao?: string; fontes?: Fonte[]; conversation_id?: string };
+type ConversationMessage = {
+  id?: string;
+  role: "user" | "assistant" | string;
+  content: string;
+  sources?: Fonte[] | null;
+  created_at: string;
+};
+type ConversationDetail = {
+  id: string;
+  title: string;
+  messages: ConversationMessage[];
+};
 type Turn = {
   id: string;
   question: string;
@@ -38,11 +51,46 @@ const getDetail = (error: unknown) =>
   axios.isAxiosError(error) && typeof error.response?.data?.detail === "string"
     ? error.response.data.detail
     : "Não foi possível consultar o assistente. Verifique a API e tente novamente.";
+function messagesToTurns(messages: ConversationMessage[]): Turn[] {
+  const result: Turn[] = [];
+  for (const msg of messages) {
+    if (msg.role === "user") {
+      result.push({
+        id: msg.id ?? crypto.randomUUID(),
+        question: msg.content,
+        answer: "",
+        sources: [],
+        at: msg.created_at,
+        origin: "text",
+      });
+    } else if (msg.role === "assistant") {
+      const sources = Array.isArray(msg.sources) ? msg.sources : [];
+      const last = result[result.length - 1];
+      if (last && !last.answer) {
+        last.answer = msg.content;
+        last.sources = sources;
+      } else {
+        result.push({
+          id: msg.id ?? crypto.randomUUID(),
+          question: "",
+          answer: msg.content,
+          sources,
+          at: msg.created_at,
+          origin: "text",
+        });
+      }
+    }
+  }
+  return result;
+}
 
 export default function Assistente() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const conversaParam = searchParams.get("conversa");
   const historyKey = `tuxnet-consultas-v1:${user?.id ?? "local"}`;
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [conversationId, setConversationId] = useState<string | null>(null);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -63,39 +111,26 @@ export default function Assistente() {
     },
     [],
   );
-
-  function saveToHistory(
-    question: string,
-    answer: string,
-    sources: Fonte[],
-    origin: "voice" | "text",
-  ) {
-    const consultation: Consulta = {
-      id: crypto.randomUUID(),
-      pergunta: question,
-      resposta: answer,
-      fontes: sources,
-      data: new Date().toISOString(),
-      origem: origin === "voice" ? "voz" : "texto",
-      favorita: false,
+  
+  useEffect(() => {
+    if (!conversaParam) return;
+    let active = true;
+    api
+      .get<ConversationDetail>(`/conversations/${conversaParam}`)
+      .then(({ data }) => {
+        if (!active) return;
+        setConversationId(data.id);
+        setTurns(messagesToTurns(data.messages ?? []));
+        setError("");
+      })
+      .catch((err) => {
+        if (active) setError(getDetail(err));
+      });
+    return () => {
+      active = false;
     };
-    try {
-      const current: unknown = JSON.parse(
-        localStorage.getItem(historyKey) ?? "[]",
-      );
-      localStorage.setItem(
-        historyKey,
-        JSON.stringify(
-          [consultation, ...(Array.isArray(current) ? current : [])].slice(
-            0,
-            30,
-          ),
-        ),
-      );
-    } catch {
-      /* Storage may be unavailable; the live conversation still works. */
-    }
-  }
+  }, [conversaParam]);
+
   async function ask(question: string, origin: "voice" | "text", audio?: Blob) {
     setBusy(true);
     setError("");
@@ -108,10 +143,16 @@ export default function Assistente() {
           audio,
           `pergunta.${audio.type.includes("mp4") ? "mp4" : "webm"}`,
         );
+      if (origin === "voice" && conversationId)
+        form.append("conversation_id", conversationId);
       const { data } = await api.post<Answer>(
         origin === "voice" ? "/assistente/audio" : "/assistente/perguntar",
-        origin === "voice" ? form : { pergunta: question },
+        origin === "voice" ? form : {
+          pergunta: question,
+          ...(conversationId ? { conversation_id: conversationId } : {}),
+        },
       );
+      if (data.conversation_id) setConversationId(data.conversation_id);
       const finalQuestion =
         origin === "voice" ? (data.transcricao ?? question) : question;
       const turn: Turn = {
@@ -123,7 +164,7 @@ export default function Assistente() {
         origin,
       };
       setTurns((current) => [...current, turn]);
-      saveToHistory(finalQuestion, data.resposta, turn.sources, origin);
+      
     } catch (err) {
       setError(getDetail(err));
     } finally {
@@ -311,7 +352,7 @@ export default function Assistente() {
                 <h2>Sua conversa</h2>
                 <p>Consulte manuais técnicos e procedimentos da equipe.</p>
               </div>
-              <button className="tux-link" onClick={() => setTurns([])}>
+              <button className="tux-link" onClick={() => {setTurns([]); setConversationId(null);if (conversaParam) setSearchParams({});}}>
                 Nova conversa +
               </button>
             </div>

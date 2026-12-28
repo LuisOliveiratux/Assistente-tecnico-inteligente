@@ -17,7 +17,15 @@ import { api } from "../lib/api";
 import { Link } from "react-router-dom";
 const maxConsultas = 30;
 
-type Resposta = { resposta: string; fontes?: Fonte[]; transcricao?: string };
+type Resposta = { resposta: string; fontes?: Fonte[]; transcricao?: string; conversation_id?: string };
+type ConversationSummary = {
+    id: string;
+    title: string;
+    created_at: string;
+    updated_at: string;
+    message_count: number;
+    last_message_preview?: string | null;
+};
  
 function lerHistorico(storageKey: string): Consulta[] {
     try {
@@ -42,6 +50,7 @@ export default function Home() {
     const [,setStatus] = useState<"verificando" | "disponivel" | "indisponivel">("verificando");
     const [erro, setErro] = useState("");
     const [historico, setHistorico] = useState<Consulta[]>(() => lerHistorico(storageKey));
+    const [conversationId, setConversationId] = useState<string | null>(null);
     const [selecionada, setSelecionada] = useState<string>();
     const [mostrarTodas, setMostrarTodas] = useState(false);
     const [soFavoritas, setSoFavoritas] = useState(false);
@@ -53,7 +62,25 @@ export default function Home() {
     const ocupado = useRef(false);
 
     useEffect(() => {
-        setHistorico(lerHistorico(storageKey));
+        let ativo = true;
+        api.get<{ items: ConversationSummary[] }>("/conversations")
+            .then(({ data }) => {
+                if (!ativo) return;
+                const mapped: Consulta[] = data.items.map(item => ({
+                    id: item.id,
+                    pergunta: item.title,
+                    resposta: item.last_message_preview ?? "",
+                    fontes: [],
+                    data: item.updated_at || item.created_at,
+                    origem: "texto",
+                    favorita: false,
+                }));
+                setHistorico(mapped);
+            })
+            .catch(() => {
+                if (ativo) setHistorico(lerHistorico(storageKey));
+            });
+        return () => { ativo = false; };
     }, [storageKey]);
 
     useEffect(() => {
@@ -111,15 +138,21 @@ export default function Home() {
                 const extensao = audio.type.includes("mp4") ? "mp4" : audio.type.includes("ogg") ? "ogg" : "webm";
                 formulario.append("audio", audio, `gravacao.${extensao}`);
             }
+            if (viaAudio && conversationId) {
+                formulario.append("conversation_id", conversationId);
+            }
             const { data } = await api.post<Resposta>(
                 viaAudio ? "/assistente/audio" : "/assistente/perguntar",
-                viaAudio ? formulario : { pergunta },
+                viaAudio
+                    ? formulario
+                    : { pergunta, ...(conversationId ? { conversation_id: conversationId } : {}) },
                 { signal },
             );
             if (signal?.aborted) return;
-
+            const nextConversationId = data.conversation_id ?? conversationId ?? crypto.randomUUID();
+            if (data.conversation_id) setConversationId(data.conversation_id);
             const consulta: Consulta = {
-                id: crypto.randomUUID(),
+                id: nextConversationId,
                 pergunta: viaAudio ? data.transcricao ?? "" : pergunta,
                 resposta: data.resposta,
                 fontes: data.fontes ?? [],
@@ -127,7 +160,10 @@ export default function Home() {
                 origem,
                 favorita: false,
             };
-            setHistorico(itens => [consulta, ...itens].slice(0, maxConsultas));
+            setHistorico(itens => {
+                const others = itens.filter(item => item.id !== nextConversationId);
+                return [consulta, ...others].slice(0, maxConsultas);
+            });
             setSelecionada(consulta.id);
             setStatus("disponivel");
             if (!viaAudio) setTexto("");
@@ -264,7 +300,14 @@ export default function Home() {
                 <div className="tux-grid">
                     <div className="tux-column">
                         <section className="tux-card" aria-labelledby="tux-assistente">
-                            <h2 id="tux-assistente">Assistente técnico</h2>
+                            <div className="tux-row">
+                                <h2 id="tux-assistente">Assistente técnico</h2>
+                                {conversationId && (
+                                    <button type="button" className="tux-link" onClick={() => { setConversationId(null); setSelecionada(undefined); setTexto(""); }}>
+                                        Nova conversa +
+                                    </button>
+                                )}
+                            </div>
                             <p>Faça uma pergunta por voz ou texto.</p>
                             <div className="tux-mic-area">
                                 <button type="button" className="tux-mic" onClick={alternarGravacao}
