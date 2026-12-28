@@ -49,3 +49,7 @@ frontend/front end/public/images/
 /Projeto agente IA TUXNET/Docs/
 /Projeto agente IA TUXNET/Arquivos teoricos/
 /Projeto agente IA TUXNET/SENTIDO P.ALEGRE F31.sor.pdf
+
+# Extras de segurança
+*.kml
+*.session-journal
