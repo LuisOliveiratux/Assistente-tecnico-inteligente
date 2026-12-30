@@ -189,3 +189,126 @@
     font-size: 0.85rem;
   }
 }
+.tux-admin-accent-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 20px;
+  border: 0;
+  border-radius: var(--tux-radius-pill, 999px);
+  background: var(--tux-accent, #ffd12a);
+  color: var(--tux-sidebar, #24064c);
+  font: inherit;
+  font-size: 0.88rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.tux-admin-accent-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+.tux-admin-tabs button {
+  border-radius: var(--tux-radius-pill, 999px);
+  border: 1px solid var(--tux-line, #e7def4);
+  color: var(--tux-primary, #4c1d95);
+  font-weight: 600;
+}
+.tux-admin-tabs button[aria-selected="true"] {
+  background: var(--tux-primary, #4c1d95);
+  border-color: var(--tux-primary, #4c1d95);
+  color: #ffffff;
+}
+.tux-admin-users {
+  grid-template-columns: minmax(300px, 0.82fr) minmax(0, 1.38fr);
+  align-items: start;
+}
+.tux-admin-user-form-card,
+.tux-admin-accounts-card {
+  border-radius: var(--tux-radius-card, 16px);
+  border: 1px solid var(--tux-line, #e7def4);
+  box-shadow: var(--tux-shadow-soft, 0 6px 20px rgba(36, 6, 76, 0.06));
+}
+.tux-admin-user-form {
+  grid-template-columns: 1fr;
+}
+.tux-admin-submit-full {
+  width: 100%;
+  margin-top: 4px;
+}
+.tux-admin-accounts-head {
+  align-items: center;
+}
+.tux-admin-count-badge {
+  padding: 4px 12px;
+  border-radius: var(--tux-radius-pill, 999px);
+  background: var(--tux-primary-soft, #f1eafb);
+  color: var(--tux-primary, #4c1d95);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.tux-team-list article.tux-team-row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px 12px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--tux-line, #e7def4);
+  background: var(--tux-surface, #ffffff);
+}
+.tux-team-identity {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.tux-team-identity strong {
+  color: var(--tux-text, #211344);
+  font-size: 0.96rem;
+}
+.tux-team-identity small {
+  color: var(--tux-muted, #6f5d87);
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.tux-team-actions {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tux-team-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 34px;
+  padding: 0 12px;
+  border: 1px solid var(--tux-line, #e7def4);
+  border-radius: var(--tux-radius-pill, 999px);
+  background: var(--tux-surface, #ffffff);
+  color: var(--tux-primary, #4c1d95);
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+}
+.tux-team-action-btn:hover {
+  background: var(--tux-primary-soft, #f1eafb);
+}
+.tux-active {
+  background: var(--tux-success-bg, #e7f6ee);
+  color: var(--tux-success-text, #176b43);
+  font-weight: 700;
+}
+.tux-inactive {
+  background: var(--tux-danger-bg, #fceaea);
+  color: var(--tux-danger-text, #b42318);
+  font-weight: 700;
+}
+@media (max-width: 900px) {
+  .tux-admin-users {
+    grid-template-columns: 1fr;
+  }
+}

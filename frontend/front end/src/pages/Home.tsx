@@ -3,12 +3,9 @@ import type { SubmitEventHandler } from "react";
 import axios from "axios";
 import { GrMicrophone } from "react-icons/gr";
 import { PiBookOpen } from "react-icons/pi";
-import { FiChevronRight, FiDownload, FiStar } from "react-icons/fi";
+import { FiMessageSquare, FiPaperclip, FiSearch, FiSend, FiStar, FiX, FiZap } from "react-icons/fi";
 import { LuNotebookTabs, LuNetwork } from "react-icons/lu";
 import Aside from "../componentes/Aside";
-import Logo from "../componentes/Logo";
-import MascoteHome from "../assets/MascoteHome.jpg";
-import imageoffline from "../assets/imageoffline.jpg";
 import "./Home.css";
 import Header from "../componentes/Header";
 import { useAuth } from "../auth/AuthContext";
@@ -52,9 +49,10 @@ export default function Home() {
     const [historico, setHistorico] = useState<Consulta[]>(() => lerHistorico(storageKey));
     const [conversationId, setConversationId] = useState<string | null>(null);
     const [selecionada, setSelecionada] = useState<string>();
-    const [mostrarTodas, setMostrarTodas] = useState(false);
+    const [buscaConversa, setBuscaConversa] = useState("");
     const [soFavoritas, setSoFavoritas] = useState(false);
     const [falhaHistorico, setFalhaHistorico] = useState(false);
+    const [railOpen, setRailOpen] = useState(false);
     const entrada = useRef<HTMLTextAreaElement>(null);
     const lista = useRef<HTMLElement>(null);
     const microfone = useRef<{ gravador: MediaRecorder; stream: MediaStream; timer?: number } | null>(null);
@@ -274,7 +272,21 @@ export default function Home() {
     }
 
     const consulta = historico.find(item => item.id === selecionada);
-    const consultasVisiveis = soFavoritas ? historico.filter(item => item.favorita) : historico;
+    const termo = buscaConversa.trim().toLocaleLowerCase("pt-BR");
+    const consultasFiltradas = historico.filter(item =>
+        (!soFavoritas || item.favorita) &&
+        (!termo || item.pergunta.toLocaleLowerCase("pt-BR").includes(termo))
+    );
+    const inicioHoje = new Date();
+    inicioHoje.setHours(0, 0, 0, 0);
+    const inicioOntem = new Date(inicioHoje);
+    inicioOntem.setDate(inicioOntem.getDate() - 1);
+    const conversasHoje = consultasFiltradas.filter(item => new Date(item.data).getTime() >= inicioHoje.getTime());
+    const conversasOntem = consultasFiltradas.filter(item => {
+        const t = new Date(item.data).getTime();
+        return t >= inicioOntem.getTime() && t < inicioHoje.getTime();
+    });
+    const conversasAnteriores = consultasFiltradas.filter(item => new Date(item.data).getTime() < inicioOntem.getTime());
     const mensagemMicrofone = {
         livre: "Toque para iniciar a gravação",
         permissao: "Aguardando permissão do microfone…",
@@ -283,581 +295,263 @@ export default function Home() {
         texto: "Consultando os manuais…",
     }[fase];
 
+    function novaConversa() {
+        setConversationId(null);
+        setSelecionada(undefined);
+        setTexto("");
+        setErro("");
+        setRailOpen(false);
+        entrada.current?.focus();
+    }
+
+    function renderItemConversa(item: Consulta) {
+        const dt = new Date(item.data);
+        const hoje = dt.getTime() >= inicioHoje.getTime();
+        const horario = hoje
+            ? dt.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })
+            : dt.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
+        const ativa = item.id === selecionada;
+        return (
+            <li key={item.id}>
+                <button
+                    type="button"
+                    className={`tux-rail-item ${ativa ? "is-active" : ""}`}
+                    onClick={() => {
+                        setSelecionada(item.id);
+                        setConversationId(item.id);
+                        setRailOpen(false);
+                        window.requestAnimationFrame(() => document.getElementById("tux-resposta")?.focus());
+                    }}
+                >
+                    <span className="tux-rail-icon">
+                        {item.origem === "voz" ? <GrMicrophone aria-hidden="true" /> : <FiMessageSquare aria-hidden="true" />}
+                    </span>
+                    <span className="tux-rail-copy">
+                        <strong>{item.pergunta}</strong>
+                        <small>{horario} · {item.origem === "voz" ? "Voz" : "Texto"}</small>
+                    </span>
+                </button>
+            </li>
+        );
+    }
+
     return (
         <div className="home">
             <Aside />
-            <main className="content-home tux-home">
-                <Header />
-                <section className="tux-hero" aria-labelledby="tux-titulo">
-                    <div className="tux-hero-copy">
-                        <Logo size={62} />
-                        <h1 id="tux-titulo">Internet sem dor de <strong>cabeça</strong></h1>
-                        <p>Tire dúvidas e consulte orientações para a rede FTTH em um só lugar.</p>
-                    </div>
-                    <img src={MascoteHome} alt="" />
-                </section>
-
-                <div className="tux-grid">
-                    <div className="tux-column">
-                        <section className="tux-card" aria-labelledby="tux-assistente">
-                            <div className="tux-row">
-                                <h2 id="tux-assistente">Assistente técnico</h2>
-                                {conversationId && (
-                                    <button type="button" className="tux-link" onClick={() => { setConversationId(null); setSelecionada(undefined); setTexto(""); }}>
-                                        Nova conversa +
-                                    </button>
+            <main className="content-home tux-home tux-home-shell">
+                <Header 
+                    mobileAction={
+                        <button
+                        type="button" className="tux-home-mobile-new" onClick={novaConversa} 
+                        >
+                        + Nova
+                        </button>
+                    }
+                />
+                <div className="tux-home-layout">
+                    {railOpen && (
+                        <div className="tux-rail-backdrop" aria-hidden="true" onClick={() => setRailOpen(false)} />
+                    )}
+                    <aside className={`tux-home-rail${railOpen ? " is-open" : ""}`} ref={lista} tabIndex={-1} aria-label="Conversas recentes">
+                        <div className="tux-rail-mobile-head">
+                            <strong>Tuxnet</strong>
+                            <button type="button" className="tux-rail-close" aria-label="Fechar conversas" onClick={() => setRailOpen(false)}>
+                                <FiX aria-hidden="true" />
+                            </button>
+                        </div>
+                        <button type="button" className="tux-rail-new" onClick={novaConversa}>
+                             Nova conversa
+                        </button>
+                        <label className="tux-rail-search">
+                            <FiSearch aria-hidden="true" />
+                            <input
+                                value={buscaConversa}
+                                onChange={e => setBuscaConversa(e.target.value)}
+                                placeholder="Buscar conversas..."
+                            />
+                        </label>
+                        {soFavoritas && (
+                            <button type="button" className="tux-link tux-rail-filter-reset" onClick={() => setSoFavoritas(false)}>
+                                Mostrando favoritas · limpar
+                            </button>
+                        )}
+                        {falhaHistorico && <p role="status" className="tux-rail-empty">O navegador não conseguiu salvar o histórico.</p>}
+                        {consultasFiltradas.length === 0 ? (
+                            <p className="tux-rail-empty">
+                                {soFavoritas ? "Você ainda não salvou favoritas." : "Suas conversas aparecerão aqui."}
+                            </p>
+                        ) : (
+                            <div className="tux-rail-groups">
+                                {conversasHoje.length > 0 && (
+                                    <section>
+                                        <span className="tux-rail-heading">HOJE</span>
+                                        <ul className="tux-rail-list">{conversasHoje.map(renderItemConversa)}</ul>
+                                    </section>
+                                )}
+                                {conversasOntem.length > 0 && (
+                                    <section>
+                                        <span className="tux-rail-heading">ONTEM</span>
+                                        <ul className="tux-rail-list">{conversasOntem.map(renderItemConversa)}</ul>
+                                    </section>
+                                )}
+                                {conversasAnteriores.length > 0 && (
+                                    <section>
+                                        <span className="tux-rail-heading">ÚLTIMOS 7 DIAS</span>
+                                        <ul className="tux-rail-list">{conversasAnteriores.map(renderItemConversa)}</ul>
+                                    </section>
                                 )}
                             </div>
-                            <p>Faça uma pergunta por voz ou texto.</p>
-                            <div className="tux-mic-area">
-                                <button type="button" className="tux-mic" onClick={alternarGravacao}
-                                    disabled={fase !== "livre" && fase !== "gravando"}
-                                    aria-label={fase === "gravando" ? "Parar gravação e enviar" : "Iniciar gravação"}
-                                    data-recording={fase === "gravando"}>
-                                    <GrMicrophone size={36} aria-hidden="true" />
-                                </button>
-                                <p role="status">{mensagemMicrofone}</p>
-                            </div>
-
-                            <form className="tux-form" onSubmit={enviarTexto}>
-                                <label htmlFor="tux-pergunta">Sua pergunta</label>
-                                <textarea id="tux-pergunta" ref={entrada} value={texto}
-                                    onChange={evento => setTexto(evento.target.value)} rows={3} maxLength={4000}
-                                    placeholder="Ex.: Como registrar um rompimento em uma OS?" />
-                                <button className="tux-primary" disabled={fase !== "livre" || !texto.trim()}>Enviar pergunta</button>
-                            </form>
-                            {erro && <p className="tux-error" role="alert">{erro}</p>}
-
-                            <div aria-live="polite">
-                                {consulta && (
-                                    <article className="tux-answer" id="tux-resposta" tabIndex={-1}>
-                                        <h3>{consulta.origem === "voz" ? "Transcrição" : "Pergunta"}</h3>
-                                        <p>{consulta.pergunta}</p>
-                                        <h3>Resposta do assistente</h3>
-                                        <p>{consulta.resposta}</p>
-                                        {consulta.fontes.length > 0 && (
-                                            <details key={consulta.id}>
-                                                <summary>Fontes consultadas ({consulta.fontes.length})</summary>
-                                                <ul>{consulta.fontes.map((fonte, i) => (
-                                                    <li key={i}><strong>{nomeFonte(fonte, i)}</strong><p>{fonte.conteudo}</p></li>
-                                                ))}</ul>
-                                            </details>
-                                        )}
-                                        <button type="button" className="tux-link" onClick={() => alternarFavorita(consulta.id)}>
-                                            <FiStar /> {consulta.favorita ? "Remover dos favoritos" : "Salvar nos favoritos"}
-                                        </button>
-                                    </article>
-                                )}
-                            </div>
-                        </section>
-
-                        <section className="tux-card" ref={lista} tabIndex={-1} aria-labelledby="tux-historico">
-                            <div className="tux-row">
-                                <h2 id="tux-historico">{soFavoritas ? "Consultas favoritas" : "Últimas consultas"}</h2>
-                                {soFavoritas ? (
-                                    <button className="tux-link" onClick={() => setSoFavoritas(false)}>Voltar ao histórico</button>
-                                ) : consultasVisiveis.length > 3 && (
-                                    <button className="tux-link" onClick={() => setMostrarTodas(!mostrarTodas)}>
-                                        {mostrarTodas ? "Mostrar menos" : "Ver todas"}
-                                    </button>
-                                )}
-                            </div>
-                            {falhaHistorico && <p role="status">O navegador não conseguiu salvar o histórico.</p>}
-                            {consultasVisiveis.length === 0 ? (
-                                <p>{soFavoritas ? "Você ainda não salvou consultas favoritas." : "Suas consultas aparecerão aqui."}</p>
-                            ) : (
-                                <ul className="tux-history">
-                                    {consultasVisiveis.slice(0, mostrarTodas || soFavoritas ? maxConsultas : 3).map(item => (
-                                        <li key={item.id}>
-                                            <button onClick={() => {
-                                                setSelecionada(item.id);
-                                                window.requestAnimationFrame(() => document.getElementById("tux-resposta")?.focus());
-                                            }}>
-                                                <span>{item.pergunta}<small>{new Date(item.data).toLocaleString("pt-BR")}</small></span>
-                                                <FiChevronRight aria-hidden="true" />
-                                            </button>
-                                        </li>
-                                    ))}
-                                </ul>
                             )}
-                        </section>
-                    </div>
+                    </aside>
 
-                    <div className="tux-column">
-                        <section className="tux-card" aria-labelledby="tux-acesso">
-                            <h2 id="tux-acesso">Acesso rápido</h2>
-                            <div className="tux-shortcuts">
-                                <Link to="/manuais">
-                                    <PiBookOpen /><span>Manuais técnicos<small>Documentos da rede FTTH</small></span><FiChevronRight />
+                    <section className="tux-home-main">
+                        <div className="tux-home-hero">
+                            <span className="tux-home-badge tux-badge-desktop">
+                                <FiZap aria-hidden="true" /> Internet sem dor de cabeça
+                            </span>
+                            <span className="tux-home-badge tux-badge-mobile">
+                                <FiZap aria-hidden="true" /> Assistente disponível
+                            </span>
+                            <h1 id="tux-titulo" className="tux-hero-title-desktop">
+                                Olá, {user?.name || "Técnico"}. Como posso ajudar na rede FTTH hoje?
+                            </h1>
+                            <h1 className="tux-hero-title-mobile">
+                                Olá, {user?.name || "Técnico"}. Como posso ajudar hoje?
+                            </h1>
+                            <p>
+                                Consulte manuais técnicos, diagnostique atenuações ou acesse rapidamente as ferramentas de campo.
+                            </p>
+                        </div>
+
+                        <form className="tux-home-composer" onSubmit={enviarTexto}>
+                            <textarea
+                                id="tux-pergunta"
+                                ref={entrada}
+                                value={texto}
+                                onChange={evento => setTexto(evento.target.value)}
+                                rows={3}
+                                maxLength={4000}
+                                placeholder="Pergunte ao Tuxnet..."
+                            />
+                            <div className="tux-home-composer-bar">
+                                <div className="tux-home-composer-actions">
+                                    <button
+                                        type="button"
+                                        className={`tux-composer-pill ${fase === "gravando" ? "is-recording" : ""}`}
+                                        onClick={alternarGravacao}
+                                        disabled={fase !== "livre" && fase !== "gravando"}
+                                        aria-label={fase === "gravando" ? "Parar gravação e enviar" : "Falar por voz"}
+                                    >
+                                        <GrMicrophone aria-hidden="true" />
+                                        {fase === "gravando" ? "Parar gravação" : "Falar por voz"}
+                                    </button>
+                                    <button
+                                        type="button"
+                                        className="tux-composer-pill is-muted"
+                                        disabled
+                                        title="Em breve"
+                                    >
+                                        <FiPaperclip aria-hidden="true" /> Anexar OS
+                                    </button>
+                                </div>
+                                <button className="tux-primary tux-composer-send" disabled={fase !== "livre" || !texto.trim()}>
+                                    <span className="tux-send-label">Enviar</span> <FiSend aria-hidden="true" />
+                                </button>
+                                
+                            </div>
+
+                            </form>
+
+                        {fase !== "livre" && (
+                            <p className="tux-home-status" role="status">{mensagemMicrofone}</p>
+                        )}
+                        {erro && <p className="tux-error" role="alert">{erro}</p>}
+
+                        <div aria-live="polite">
+                            {consulta && (
+                                <article className="tux-answer" id="tux-resposta" tabIndex={-1}>
+                                    <h3>{consulta.origem === "voz" ? "Transcrição" : "Pergunta"}</h3>
+                                    <p>{consulta.pergunta}</p>
+                                    <h3>Resposta do assistente</h3>
+                                    <p>{consulta.resposta}</p>
+                                    {consulta.fontes.length > 0 && (
+                                        <details key={consulta.id}>
+                                            <summary>Fontes consultadas ({consulta.fontes.length})</summary>
+                                            <ul>{consulta.fontes.map((fonte, i) => (
+                                                <li key={i}><strong>{nomeFonte(fonte, i)}</strong><p>{fonte.conteudo}</p></li>
+                                            ))}</ul>
+                                        </details>
+                                    )}
+                                    <button type="button" className="tux-link" onClick={() => alternarFavorita(consulta.id)}>
+                                        <FiStar /> {consulta.favorita ? "Remover dos favoritos" : "Salvar nos favoritos"}
+                                    </button>
+                                </article>
+                            )}
+                        </div>
+
+                        <section className="tux-home-quick" aria-labelledby="tux-acesso">
+                            <div className="tux-row">
+                                <h2 id="tux-acesso">Acesso rápido</h2>
+                                <span className="tux-home-quick-sub">Atalhos da operação FTTH</span>
+                            </div>
+                        <div className="tux-quick-grid">
+                                <Link className="tux-quick-card" to="/manuais">
+                                    <span className="tux-quick-icon"><PiBookOpen /></span>
+                                    <strong>Manuais técnicos</strong>
+                                    <small>Documentos da rede FTTH</small>
                                 </Link>
-                                <button onClick={() => sugerir("Qual é o procedimento para registrar um rompimento de fibra na OS?")}>
-                                    <LuNotebookTabs /><span>Procedimentos<small>Prepare uma consulta sobre rompimentos</small></span><FiChevronRight />
+                                <Link className="tux-quick-card" to="/rede">
+                                    <span className="tux-quick-icon"><LuNetwork /></span>
+                                    <strong>Rede FTTH</strong>
+                                    <small>Subpastas e CTOs por cidade</small>
+                                </Link>
+                                <button
+                                    type="button"
+                                    className="tux-quick-card"
+                                    onClick={() => sugerir("Qual é o procedimento para registrar um rompimento de fibra na OS?")}
+                                >
+                                    <span className="tux-quick-icon"><LuNotebookTabs /></span>
+                                    <strong>Procedimentos</strong>
+                                    <small>Consulta sobre rompimentos</small>
                                 </button>
-                                <button onClick={() => sugerir("Quais verificações devo fazer quando uma ONU não sincroniza?")}>
-                                    <LuNetwork /><span>Equipamentos<small>Prepare uma consulta sobre ONUs</small></span><FiChevronRight />
-                                </button>
-                                <button onClick={() => {
-                                    setSoFavoritas(true);
-                                    lista.current?.focus();
-                                }}>
-                                    <FiStar /><span>Favoritos<small>Reabra suas consultas salvas</small></span><FiChevronRight />
+                                <button
+                                    type="button"
+                                    className="tux-quick-card"
+                                    onClick={() => {
+                                        setSoFavoritas(true);
+                                        setRailOpen(true);
+                                        lista.current?.focus();
+                                    }}
+                                >
+                                    <span className="tux-quick-icon"><FiStar /></span>
+                                    <strong>Favoritos</strong>
+                                    <small>Reabra consultas salvas</small>
                                 </button>
                             </div>
                         </section>
-
-                        <section className="tux-download" id="tux-manuais">
-                            <div>
-                                <h2>Manuais técnicos</h2>
-                                <p>Acesse seus manuais e salve-os para consultar em campo.</p>
-                                <Link className="tux-primary" to="/manuais"><FiDownload /> Abrir biblioteca</Link>
-                            </div>
-                            <img src={imageoffline} alt="" loading="lazy" />
-                        </section>
-                    </div>
+                        <section className="tux-home-mobile-recent" aria-label="Conversas recentes">
+                                <div className="tux-row">
+                                    <h2>Conversas recentes</h2>
+                                    <div className="tux-mobile-recent-actions">
+                                        <button type="button" className="tux-link" onClick={() => setRailOpen(true)}>
+                                            Abrir lista
+                                        </button>
+                                        <Link className="tux-link" to="/historico">
+                                            Ver todas
+                                        </Link>
+                                    </div>
+                                </div>
+                                {consultasFiltradas.length === 0 ? (
+                                    <p className="tux-rail-empty">Suas conversas aparecerão aqui.</p>
+                                ) : (
+                                    <ul className="tux-rail-list">
+                                        {consultasFiltradas.slice(0, 4).map(renderItemConversa)}
+                                    </ul>
+                                )}
+                            </section>
+                    </section>
                 </div>
             </main>
         </div>
     );
 }
-
-// import Aside from "../componetes/Aside";
-// import "./Home.css";
-// import { RiWifiOffLine } from "react-icons/ri";
-// import { GoPerson } from "react-icons/go";
-// import { IoIosArrowForward } from "react-icons/io";
-// import Logo from'../componetes/Logo'
-// import MascoteHome from "../assets/MascoteHome.jpg";
-// import imageoffline from "../assets/imageoffline.jpg";
-// import { LuNotebookTabs, LuNotebookText } from "react-icons/lu";
-// import { GrMicrophone } from "react-icons/gr";
-// import { PiBookOpen } from "react-icons/pi";
-// import { FaRegStar } from "react-icons/fa6";
-// import { AiOutlineCluster } from "react-icons/ai";
-// import { FiDownload } from "react-icons/fi";
-// import { useEffect, useRef, useState } from "react";
-// import axios from "axios";
-
-// interface Pergunta {
-//     pergunta: string;
-// }
-
-// function Home() {
-//     const [gravando, setGravando] = useState(false);
-// const [processando, setProcessando] = useState(false);
-// const [transcricao, setTranscricao] = useState("");
-// const [resposta, setResposta] = useState<string | null>(null);
-// const [erro, setErro] = useState("");
-
-// const gravadorRef = useRef<MediaRecorder | null>(null);
-// const partesAudioRef = useRef<Blob[]>([]);
-// const streamRef = useRef<MediaStream | null>(null);
-
-// // Envia o áudio para o FastAPI
-// const enviarAudio = async (audio: Blob) => {
-//     setProcessando(true);
-//     setErro("");
-
-//     try {
-//         const formData = new FormData();
-
-//         formData.append(
-//             "audio",
-//             audio,
-//             "gravacao.webm"
-//         );
-
-//         const respostaAPI = await axios.post(
-//             "http://127.0.0.1:8000/api/assistente/audio",
-//             formData
-//         );
-
-//         setTranscricao(respostaAPI.data.transcricao);
-
-//         if (respostaAPI.data.resposta) {
-//             setResposta(respostaAPI.data.resposta);
-//         }
-
-//     } catch (error) {
-//         console.error("Erro no envio:", error);
-//         setErro("Não foi possível processar o áudio.");
-//     } finally {
-//         setProcessando(false);
-//     }
-// };
-
-// // Inicia a gravação
-// const iniciarGravacao = async () => {
-//     try {
-//         setErro("");
-//         setTranscricao("");
-//         setResposta(null);
-
-//         const stream = await navigator.mediaDevices.getUserMedia({
-//             audio: true
-//         });
-
-//         streamRef.current = stream;
-
-//         const tipoAudio = MediaRecorder.isTypeSupported(
-//             "audio/webm"
-//         ) ? "audio/webm" : "";
-
-//         const gravador = new MediaRecorder(
-//             stream,
-//             tipoAudio ? { mimeType: tipoAudio } : undefined
-//         );
-
-//         gravadorRef.current = gravador;
-//         partesAudioRef.current = [];
-
-//         gravador.ondataavailable = (evento) => {
-//             if (evento.data.size > 0) {
-//                 partesAudioRef.current.push(evento.data);
-//             }
-//         };
-
-//         gravador.onstop = async () => {
-//             const audio = new Blob(
-//                 partesAudioRef.current,
-//                 { type: gravador.mimeType }
-//             );
-
-//             stream.getTracks().forEach(track => track.stop());
-//             streamRef.current = null;
-
-//             if (audio.size > 0) {
-//                 await enviarAudio(audio);
-//             }
-//         };
-
-//         gravador.start();
-//         setGravando(true);
-
-//     } catch (error) {
-//         console.error("Erro ao acessar microfone:", error);
-//         streamRef.current?.getTracks().forEach(
-//             track => track.stop()
-//         );
-//         streamRef.current = null;
-//         setErro("Não foi possível acessar o microfone.");
-//         }
-//     };
-
-//     // Finaliza a gravação
-//     const pararGravacao = () => {
-//         const gravador = gravadorRef.current;
-
-//         if (gravador?.state === "recording") {
-//             gravador.stop();
-//         }
-
-//         setGravando(false);
-//     };
-
-//     // Controla o clique no botão
-//     const controlarMicrofone = () => {
-//         if (processando) return;
-
-//         if (gravando) {
-//             pararGravacao();
-//         } else {
-//             iniciarGravacao();
-//         }
-//     };
-
-//     // Libera o microfone ao desmontar a página
-//     useEffect(() => {
-//         return () => {
-//             streamRef.current?.getTracks().forEach(
-//                 track => track.stop()
-//             );
-//         };
-//     }, []);
-
-//     return (
-//         <main className="home">
-//             <Aside />
-//             <div className="content-home">
-//                 <header className="header-home">
-//                     <button
-//                         style={{
-//                             backgroundColor: "#EEE7FE",
-//                             gap: "10px",
-//                             width: "20%",
-//                             height: "35px",
-//                             borderRadius: "20px",
-//                             border: "none",
-//                             display: "flex",
-//                             alignItems: "center",
-//                             justifyContent: "space-evenly",
-//                             fontFamily: "sans-serif",
-//                             fontSize: "16px",
-//                         }}
-//                     >
-
-//                         <RiWifiOffLine style={{ color: "red" }} /> Modo offline
-//                     </button>
-//                     <button
-//                         style={{
-//                             backgroundColor: "#fff",
-//                             gap: "10px",
-//                             width: "20%",
-//                             height: "35px",
-//                             borderRadius: "20px",
-//                             border: "1px solid #ccc",
-//                             display: "flex",
-//                             alignItems: "center",
-//                             justifyContent: "space-evenly",
-//                             fontFamily: "sans-serif",
-//                             fontSize: "16px",
-//                             margin: "6px",
-//                         }}
-//                     >
-
-//                         <GoPerson style={{ fontSize: "20px" }} /> Técnico FTTH
-//                         <IoIosArrowForward />
-//                     </button>
-//                 </header>
-//                 <div className="painel-home">
-//                     <div className="painel-home-textos">
-//                         <section>
-//                             <Logo size={70}/>
-//                         </section>
-//                         <section>
-//                             <h2
-//                                 style={{
-//                                     fontSize: "30px",
-//                                     display: "flex",
-//                                     alignItems: "left",
-//                                     fontFamily: "Arial",
-                                    
-//                                 }}
-//                             >
-
-//                                 Internet <br></br>sem dor de
-//                             </h2>
-//                             <b style={{ fontSize: "30px", fontFamily: "Arial" , fontWeight: "bold"}}>cabeça</b>
-//                         </section>
-//                         <section>
-//                             <p style={{ fontSize: "15px" }}>
-//                                 Tire suas dúvidas, resolva problemas e <br></br> tenha acesso
-//                                 aos principais manuais <br></br> técnicos, tudo em um só lugar.
-//                             </p>
-//                         </section>
-//                     </div>
-//                     <div className="img-home">
-//                         <img
-//                             className="img-landingpage"
-//                             src={MascoteHome}
-//                             alt="Logo do Tuxnet"
-//                             style={{ width: "100%", height: "100%", objectFit: "cover", backgroundImage: `url(${MascoteHome})`, backgroundSize: "cover", backgroundPosition: "center" }}
-//                         />
-//                     </div>
-//                 </div>
-//                 <div
-//                     className="section-home"
-//                     style={{
-//                         marginTop: "20px",
-//                         display: "flex",
-//                         gap: "20px",
-//                         flexWrap: "wrap",
-//                         marginBottom: "20px",
-//                     }}
-//                 >
-//                     <div
-//                         style={{
-//                             border: "1px solid #ccc",
-//                             borderRadius: "10px",
-//                             padding: "20px",
-//                             width: "42%",
-//                             height: "350px",
-//                             display: "flex",
-//                             flexDirection: "column",
-//                         }}
-//                     >
-//                         <h3> Assistente de voz</h3>
-//                         <p>
-//                             <br></br>Como posso ajudar você hoje?
-//                         </p>
-//                         <div
-//                             style={{
-//                                 display: "flex",
-//                                 justifyContent: "center",
-//                                 alignItems: "center",
-//                                 marginTop: "20px",
-//                                 width: "100%",
-//                                 height: "100%",
-//                             }}
-//                         >
-//                             <div className="area-microfone">
-//                                 <button
-//                                     type="button"
-//                                     onClick={controlarMicrofone}
-//                                     disabled={processando}
-//                                     className={`botao-microfone ${gravando ? "gravando" : ""}`}
-//                                     aria-label={
-//                                         gravando ? "Parar gravação" : "Iniciar gravação"
-//                                     }
-//                                 >
-//                                     <GrMicrophone size={40} />
-//                                 </button>
-
-//                                 <p>
-//                                     {processando
-//                                         ? "Processando áudio..."
-//                                         : gravando
-//                                             ? "Gravando... Clique para parar"
-//                                             : "Clique para falar"}
-//                                 </p>
-
-//                                 {transcricao && (
-//                                     <div className="resultado-audio">
-//                                         <h4>Você disse:</h4>
-//                                         <p>{transcricao}</p>
-//                                     </div>
-//                                 )}
-
-//                                 {resposta && (
-//                                     <div className="resultado-audio">
-//                                         <h4>Resposta do assistente:</h4>
-//                                         <p>{resposta}</p>
-//                                     </div>
-//                                 )}
-
-//                                 {erro && <p role="alert">{erro}</p>}
-
-//                             </div>
-//                         </div>
-//                         <div
-//                             className="Home-features"
-//                             style={{
-//                                 display: "flex",
-//                                 justifyContent: "space-between",
-//                                 gap: "10px",
-//                                 backgroundColor: "#F4F2FF",
-//                                 margin: "16px, 4px, 16px,10px",
-//                                 borderRadius: "10px",
-//                                 padding: "10px",
-//                             }}
-//                         >
-//                             <p>
-//                                 <GrMicrophone style={{ fontSize: "20px", color: "#4E1192" }} />
-//                                 Reconhecimento de voz offline
-//                             </p>
-//                             <p>
-//                                 <LuNotebookText
-//                                     style={{ fontSize: "20px", color: "#4E1192" }}
-//                                 />
-//                                 Respostas baseadas em manuais técnicos
-//                             </p>
-//                             <p>
-//                                 <RiWifiOffLine style={{ fontSize: "20px", color: "#4E1192" }} />
-//                                 Funciona sem internet
-//                             </p>
-//                         </div>
-//                     </div>
-//                     <div
-//                         className="acesso-rapido-home"
-//                         style={{
-//                             border: "1px solid #ccc",
-//                             borderRadius: "10px",
-//                             padding: "20px",
-//                             width: "45%",
-//                             height: "350px",
-//                             display: "flex",
-//                             flexDirection: "column",
-//                             gap: "10px",
-//                         }}
-//                     >
-//                         <h3>Acesso rápido</h3>
-//                         <div>
-
-//                             <PiBookOpen
-//                                 style={{
-//                                     fontSize: "24px",
-//                                     color: "#4E1192",
-//                                     backgroundColor: "#F4F2FF",
-//                                     padding: "10px",
-//                                     borderRadius: "10px",
-//                                 }}
-//                             />
-//                             <section>
-//                                 <h5>Manuais Técnicos</h5>
-//                                 <p>Principais documentos de rede FTTH</p>
-//                             </section>
-//                         </div>
-//                         <div>
-//                             <LuNotebookTabs style={{ fontSize: "24px", color: "#4E1192", backgroundColor: "#F4F2FF", padding: "10px", borderRadius: "10px" }} />
-//                             <section>
-//                                 <h5>Procedimentos</h5>
-//                                 <p>Passo a passo para as principais ocorrências</p>
-//                             </section>
-//                         </div>
-//                         <div>
-
-//                             <AiOutlineCluster
-//                                 style={{
-//                                     fontSize: "24px",
-//                                     color: "#4E1192",
-//                                     backgroundColor: "#F4F2FF",
-//                                     padding: "10px",
-//                                     borderRadius: "10px",
-//                                 }}
-//                             />
-//                             <section>
-//                                 <h5>Equipamentos</h5>
-//                                 <p>Informações sobre equipamentos</p>
-//                             </section>
-//                         </div>
-//                         <div>
-
-//                             <FaRegStar
-//                                 style={{
-//                                     fontSize: "24px",
-//                                     color: "#4E1192",
-//                                     backgroundColor: "#F4F2FF",
-//                                     padding: "10px",
-//                                     borderRadius: "10px",
-//                                 }}
-//                             />
-//                             <section>
-//                                 <h5>Favoritos</h5>
-//                                 <p>Salve seus conteúdos favoritos</p>
-//                             </section>
-//                         </div>
-//                     </div>
-//                     <div
-//                         style={{
-//                             border: "1px solid #ccc",
-//                             borderRadius: "10px",
-//                             padding: "20px",
-//                             width: "40%",
-//                             height: "350px",
-//                             display: "flex",
-//                             flexDirection: "column",
-//                         }}
-//                     >
-//                         <h2>Últimas consultas</h2>
-//                         <div></div>
-//                     </div>
-//                     <div className="download-home">
-//                         <div style={{ display: "flex", flexDirection: "column", gap: "10px", color:"#fff"}}>
-//                             <h2>Contéudo sempre <br></br>com você</h2>
-//                             <p>Baixe os manuais e deixe tudo <br></br> disponível offline</p>
-//                             <button className="button-landingpage"> <FiDownload /> Baixar Conteúdo</button>
-//                         </div>
-//                         <div>
-//                             <img
-//                                 className="img-landingpage"
-//                                 src={imageoffline}
-//                                 alt="offline"
-//                             />
-//                         </div>
-
-//                     </div>
-//                 </div>
-//             </div>
-//         </main>
-//     );
-// }
-// export default Home;

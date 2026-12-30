@@ -1,99 +1,215 @@
 .tux-login {
   min-height: 100svh;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(360px, 0.9fr);
-  background: #faf9fd;
+  grid-template-columns: minmax(0, 1.18fr) minmax(380px, 0.82fr);
+  background: var(--tux-surface, #ffffff);
   font-family: "DM Sans", system-ui, sans-serif;
-  color: #180d50;
+  color: var(--tux-text, #211344);
 }
 .tux-login-brand {
-  padding: clamp(28px, 6vw, 84px);
+  padding: clamp(28px, 4.5vw, 60px);
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: space-between;
   align-items: flex-start;
-  background: linear-gradient(145deg, #4e1192, #29104e);
+  gap: 28px;
+  background: linear-gradient(155deg, #320969, var(--tux-sidebar, #24064c));
   color: #fff;
   overflow: hidden;
 }
+.tux-login-brand-copy {
+  margin-top: auto;
+}
+.tux-login-hero-eyebrow {
+  display: inline-block;
+  font-size: 0.72rem;
+  letter-spacing: 0.14em;
+  font-weight: 800;
+  color: var(--tux-accent, #ffd12a);
+}
+
 .tux-login-brand h1 {
-  font-size: clamp(2rem, 4vw, 3.5rem);
-  line-height: 1.08;
+  font-size: clamp(2.1rem, 4vw, 3.6rem);
+  line-height: 1.06;
   max-width: 14ch;
-  margin: 32px 0 12px;
+  margin: 14px 0 12px;
 }
 .tux-login-brand p {
-  font-size: 1.05rem;
-  max-width: 34ch;
+  font-size: 1.02rem;
+  color: rgba(255, 255, 255, 0.85);
+  max-width: 38ch;
 }
-.tux-login-brand img {
-  width: min(100%, 620px);
-  max-height: 310px;
+.tux-login-gallery {
+  width: 100%;
+  display: flex;
+  gap: 14px;
+  overflow: hidden;
+}
+.tux-login-gallery img {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 210px;
   object-fit: cover;
+  border-radius: var(--tux-radius-card, 16px);
+  opacity: 0.96;
+}
+.tux-login-gallery img.tux-login-fallback {
+  max-width: 560px;
+  height: 240px;
   object-position: center 40%;
-  border-radius: 16px;
-  margin-top: 30px;
-  opacity: 0.95;
+}
+.tux-login-hero-foot {
+  font-size: 0.75rem;
+  letter-spacing: 0.1em;
+  color: rgba(255, 255, 255, 0.75);
+}
+.tux-login-hero-foot span {
+  color: var(--tux-accent, #ffd12a);
+  font-weight: 700;
+  margin-right: 8px;
+}
+.tux-login-panel {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 32px;
+  background: var(--tux-surface, #ffffff);
 }
 .tux-login-form {
-  width: min(100%, 460px);
-  align-self: center;
-  justify-self: center;
-  padding: 32px;
+  width: min(100%, 420px);
   display: grid;
   gap: 12px;
 }
 .tux-login-form h2 {
   font-size: 2rem;
+  color: var(--tux-text, #211344);
 }
 .tux-login-form p {
-  color: #776b8c;
+  color: var(--tux-muted, #6f5d87);
+  margin-bottom: 6px;
 }
 .tux-login-form label {
   font-weight: 700;
-  margin-top: 10px;
+  font-size: 0.9rem;
+  margin-top: 8px;
 }
 .tux-login-form input {
-  border: 1px solid #ded5ef;
-  background: #fff;
-  border-radius: 9px;
-  padding: 13px;
+  width: 100%;
+  box-sizing: border-box;
+  border: 1px solid var(--tux-line, #e7def4);
+  background: var(--tux-bg, #faf9fd);
+  border-radius: 12px;
+  padding: 13px 14px;
   font: inherit;
-  color: #180d50;
+  color: var(--tux-text, #211344);
 }
+.tux-login-password {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.tux-login-password input {
+  padding-right: 44px;
+}
+.tux-login-eye {
+  position: absolute;
+  right: 10px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tux-muted, #6f5d87);
+}
+.tux-login-eye:hover {
+  background: var(--tux-primary-soft, #f1eafb);
+  color: var(--tux-primary, #4c1d95);
+}
+
 .tux-login-form .tux-primary {
   width: 100%;
-  margin-top: 12px;
-  padding: 13px;
+  margin-top: 14px;
+  padding: 14px;
+  border: 0;
+  border-radius: var(--tux-radius-pill, 999px);
+  background: var(--tux-accent, #ffd12a);
+  color: var(--tux-sidebar, #24064c);
+  font-weight: 700;
+}
+.tux-login-form .tux-primary:disabled {
+  opacity: 0.7;
+  cursor: not-allowed;
 }
 .tux-login-form small {
   margin-top: 6px;
-  color: #786d8e;
+  color: var(--tux-muted, #6f5d87);
 }
 .tux-login-eyebrow {
   font-size: 0.74rem;
   letter-spacing: 0.12em;
   font-weight: 800;
-  color: #7427c8;
+  color: var(--tux-primary, #4c1d95);
 }
-@media (max-width: 760px) {
+@media (max-width: 768px) {
   .tux-login {
     grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+    background: var(--tux-sidebar, #24064c);
   }
   .tux-login-brand {
-    min-height: 300px;
-    padding: 28px;
+    padding: 24px 20px 32px;
+    gap: 16px;
   }
-  .tux-login-brand img {
-    display: none;
+  .tux-login-brand-copy {
+    margin-top: 0;
   }
   .tux-login-brand h1 {
-    font-size: 2rem;
-    margin: 20px 0 8px;
+    font-size: 1.95rem;
+    max-width: 16ch;
+    margin: 10px 0 8px;
+  }
+  .tux-login-brand p {
+    font-size: 0.94rem;
+    line-height: 1.45;
+  }
+  .tux-login-gallery {
+    margin: 0 -20px;
+    padding: 2px 20px 4px;
+    width: calc(100% + 40px);
+    overflow-x: auto;
+    scroll-snap-type: x mandatory;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .tux-login-gallery::-webkit-scrollbar {
+    display: none;
+   }
+  .tux-login-gallery img {
+    flex: 0 0 74%;
+    height: 148px;
+    scroll-snap-align: start;
+  }
+  .tux-login-gallery img.tux-login-fallback {
+    flex: 0 0 100%;
+    height: 168px;
+  }
+  .tux-login-hero-foot {
+    display: none;
+  }
+  .tux-login-panel {
+    align-items: flex-start;
+    margin-top: -16px;
+    padding: 28px 20px 40px;
+    border-radius: 24px 24px 0 0;
+    background: var(--tux-surface, #ffffff);
   }
   .tux-login-form {
     width: 100%;
-    max-width: 520px;
-    padding: 28px;
+  }
+  .tux-login-form h2 {
+    font-size: 1.7rem;
   }
 }

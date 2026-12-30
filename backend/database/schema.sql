@@ -163,3 +163,45 @@ CREATE TABLE IF NOT EXISTS messages (
 );
 CREATE INDEX IF NOT EXISTS messages_conversation_created_idx
     ON messages (conversation_id, created_at ASC);
+
+CREATE TABLE IF NOT EXISTS audit_logs (
+    id BIGSERIAL PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    category TEXT NOT NULL CHECK (category IN ('assistant', 'network', 'manual', 'session')),
+    action TEXT NOT NULL,
+    target TEXT,
+    device TEXT,
+    metadata JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS audit_logs_user_created_idx
+    ON audit_logs (user_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS audit_logs_user_category_created_idx
+    ON audit_logs (user_id, category, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS schematic_import_jobs (
+    id UUID PRIMARY KEY,
+    user_id BIGINT REFERENCES users(id) ON DELETE SET NULL,
+    city_code TEXT,
+    status TEXT NOT NULL CHECK (status IN ('queued', 'processing', 'completed', 'failed')),
+    total_files INT NOT NULL DEFAULT 0,
+    processed_files INT NOT NULL DEFAULT 0,
+    ok_count INT NOT NULL DEFAULT 0,
+    warning_count INT NOT NULL DEFAULT 0,
+    error_count INT NOT NULL DEFAULT 0,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at TIMESTAMPTZ
+);
+
+CREATE TABLE IF NOT EXISTS schematic_import_items (
+    id BIGSERIAL PRIMARY KEY,
+    job_id UUID NOT NULL REFERENCES schematic_import_jobs(id) ON DELETE CASCADE,
+    filename TEXT NOT NULL,
+    asset_type TEXT,
+    asset_name TEXT,
+    status TEXT NOT NULL CHECK (status IN ('ok', 'warning', 'error')),
+    details JSONB NOT NULL DEFAULT '{}'::jsonb,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS schematic_import_items_job_status_idx
+    ON schematic_import_items (job_id, status);

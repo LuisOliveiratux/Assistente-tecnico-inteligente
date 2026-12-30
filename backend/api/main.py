@@ -12,8 +12,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from threading import Lock
 from uuid import UUID, uuid4
+import shutil
+import zipfile
 
-from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Query, UploadFile
+from fastapi import BackgroundTasks, Depends, FastAPI, File, Form, Header, HTTPException, Query, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.concurrency import run_in_threadpool
@@ -21,6 +23,7 @@ from openpyxl import Workbook, load_workbook
 from pydantic import BaseModel, Field
 from psycopg.types.json import Jsonb
 
+from api.network.schematic_importer import import_schematic_pdf
 from api.db import close_pool, connection, open_pool
 from api.auth import User, admin_user, current_user, hash_password, issue_token, seed_initial_admin, verify_password
 from api.documents import answer_question, index_document
@@ -38,7 +41,9 @@ ALLOWED_DOCUMENT_EXTENSIONS = {
     ".pdf", ".png", ".jpg", ".jpeg", ".tif", ".tiff", ".bmp", ".webp",
     ".docx", ".xlsx", ".pptx", ".txt", ".md", ".html", ".htm", ".csv",
 }
-
+SCHEMATIC_MAX_FILES = int(os.environ.get("SCHEMATIC_MAX_FILES", "500"))
+SCHEMATIC_MAX_TOTAL_BYTES = int(os.environ.get("SCHEMATIC_MAX_TOTAL_MB", "300")) * 1024 * 1024
+SCHEMATIC_MAX_SINGLE_BYTES = int(os.environ.get("SCHEMATIC_MAX_SINGLE_MB", "30")) * 1024 * 1024
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
@@ -205,6 +210,42 @@ def delete_conversation(conversation_id: UUID, user: User = Depends(current_user
 def _safe_filename(name: str) -> str:
     return Path(name.replace("\\", "/")).name[:240] or "arquivo"
 
+def _device_label(request: Request) -> str:
+    ua = (request.headers.get("user-agent") or "").lower()
+    if "android" in ua:
+        return "Android · Mobile"
+    if "iphone" in ua or "ipad" in ua or "ios" in ua:
+        return "iOS · Mobile"
+    if "edg/" in ua or "edge/" in ua:
+        return "Edge · Desktop"
+    if "chrome" in ua and "chromium" not in ua:
+        return "Chrome · Desktop"
+    if "firefox" in ua:
+        return "Firefox · Desktop"
+    if "safari" in ua:
+        return "Safari · Desktop"
+    return "Navegador"
+
+
+def _log_audit(
+    conn,
+    user_id: int | None,
+    category: str,
+    action: str,
+    target: str | None = None,
+    device: str | None = None,
+    metadata: dict | None = None,
+) -> None:
+    try:
+        conn.execute(
+            """INSERT INTO audit_logs (user_id, category, action, target, device, metadata)
+               VALUES (%s, %s, %s, %s, %s, %s)""",
+            (user_id, category, action, target, device, Jsonb(metadata or {})),
+        )
+    except Exception:
+        logger.warning("Falha ao registrar audit_log (%s/%s)", category, action)
+
+
 
 @app.get("/api/health")
 def health():
@@ -218,7 +259,7 @@ def health():
 
 
 @app.post("/api/auth/login")
-def login(payload: LoginRequest):
+def login(payload: LoginRequest, request: Request):
     with connection() as conn:
         row = conn.execute(
             "SELECT id,email,name,role,password_hash,active FROM users WHERE email=%s",
@@ -226,6 +267,7 @@ def login(payload: LoginRequest):
         ).fetchone()
     if row is None or not row["active"] or not verify_password(payload.password, row["password_hash"]):
         raise HTTPException(status_code=401, detail="E-mail ou senha inválidos.")
+    _log_audit(conn, row["id"], "session", "login", "Login autenticado", _device_label(request))
     user = User(row["id"], row["email"], row["name"], row["role"])
     return {"access_token": issue_token(user), "token_type": "bearer", "user": user.__dict__}
 
@@ -509,13 +551,15 @@ def list_ctos(
 
 
 @app.get("/api/network/ctos/{name}")
-def get_cto(name: str, _: User = Depends(current_user)):
+def get_cto(name: str, request: Request, user: User = Depends(current_user)):
     with connection() as conn:
-       return _get_cto(conn, name)
+        cto = _get_cto(conn, name)
+        _log_audit(conn, user.id, "network", "view_element", cto["name"], _device_label(request))
+        return cto
 
 
 @app.get("/api/network/ctos/{name}/fiber-path")
-def trace_cto_fiber_path(name: str, _: User = Depends(current_user)):
+def trace_cto_fiber_path(name: str, request: Request, user: User = Depends(current_user)):
     """Walk backwards from the CTO feed fiber through recorded box splices."""
     with connection() as conn:
         root = conn.execute(
@@ -548,6 +592,7 @@ def trace_cto_fiber_path(name: str, _: User = Depends(current_user)):
                ORDER BY t.hop""",
             (root["fiber_id"], root["fiber_id"]),
         ).fetchall()
+        _log_audit(conn, user.id, "network", "view_element", name, _device_label(request), {"view": "fiber_path"})
     return {"cto": name, "traceable": len(path)>0, "path_from_cto": path,
             "note": "O caminho usa apenas fusões cadastradas. Comprimentos são do traçado KML completo de cada cabo, não uma calibração de distância OTDR."}
 
@@ -621,11 +666,12 @@ def list_boxes(
 
 
 @app.get("/api/network/boxes/{box_id}/fusions")
-def list_box_fusions(box_id: int, _: User = Depends(current_user)):
+def list_box_fusions(box_id: int, request: Request, user: User = Depends(current_user)):
     with connection() as conn:
         box = conn.execute("SELECT id, city_code, name FROM boxes WHERE id=%s", (box_id,)).fetchone()
         if box is None:
             raise HTTPException(status_code=404, detail="Caixa não encontrada.")
+        _log_audit(conn, user.id, "network", "view_element", box["name"], _device_label(request), {"view": "fusions"})
         rows = conn.execute(
             """SELECT fc.id, incoming_cable.name AS incoming_cable, incoming.fiber_number AS incoming_fiber_number,
                       incoming.color AS incoming_color, outgoing_cable.name AS outgoing_cable,
@@ -871,7 +917,7 @@ def upload_document(background_tasks: BackgroundTasks, file: UploadFile = File(.
 
 
 @app.get("/api/documents/{document_id}")
-def get_document(document_id: UUID, _: User = Depends(current_user)):
+def get_document(document_id: UUID, request: Request, user: User = Depends(current_user)):
     with connection() as conn:
         row = conn.execute(
             """SELECT id, original_filename, status, error_message, created_at, indexed_at
@@ -880,15 +926,17 @@ def get_document(document_id: UUID, _: User = Depends(current_user)):
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Documento não encontrado.")
+    _log_audit(conn, user.id, "manual", "open_manual", row["original_filename"], _device_label(request))
     return row
 
 
 @app.get("/api/documents/{document_id}/download")
-def download_document(document_id: UUID, _: User = Depends(current_user)):
+def download_document(document_id: UUID, request: Request, user: User = Depends(current_user)):
     with connection() as conn:
         row = conn.execute("SELECT original_filename,stored_path FROM documents WHERE id=%s", (document_id,)).fetchone()
     if row is None or not Path(row["stored_path"]).is_file():
         raise HTTPException(status_code=404, detail="Arquivo não encontrado.")
+    _log_audit(conn, user.id, "manual", "download_manual", row["original_filename"], _device_label(request))
     return FileResponse(row["stored_path"], filename=row["original_filename"])
 
 
@@ -1036,7 +1084,7 @@ def _validate_conversation_owner(user_id: int, conversation_id: UUID | None) -> 
         raise HTTPException(status_code=404, detail="Conversa não encontrada.")
     
 @app.post("/api/assistant/ask")
-def ask_assistant(payload: AssistantQuestion, user: User = Depends(current_user)):
+def ask_assistant(payload: AssistantQuestion, request: Request, user: User = Depends(current_user)):
     question = payload.question.strip()
     _validate_conversation_owner(user.id, payload.conversation_id)
     try:
@@ -1046,7 +1094,10 @@ def ask_assistant(payload: AssistantQuestion, user: User = Depends(current_user)
         raise HTTPException(status_code=503, detail="Não foi possível consultar a base vetorial ou o Ollama local.") from exc
 
     conv_id = _save_turn(user.id, payload.conversation_id, question, result["answer"], result["sources"], origin="text")
+    with connection() as conn:
+        _log_audit(conn, user.id, "assistant", "ask_text", question[:80], _device_label(request), {"conversation_id": str(conv_id)})
     return {**result, "conversation_id": str(conv_id)}
+
 def _legacy_response(question: str, user_id: int, conversation_id: UUID | None, origin: str = "text") -> dict:
     clean_question = question.strip()
     result = answer_question(clean_question)
@@ -1063,10 +1114,13 @@ def _legacy_response(question: str, user_id: int, conversation_id: UUID | None, 
 
 
 @app.post("/api/assistente/perguntar")
-def ask_assistant_legacy(payload: LegacyAssistantQuestion, user: User = Depends(current_user)):
+def ask_assistant_legacy(payload: LegacyAssistantQuestion, request: Request, user: User = Depends(current_user)):
     _validate_conversation_owner(user.id, payload.conversation_id)
     try:
-        return _legacy_response(payload.pergunta, user.id, payload.conversation_id, origin="text")
+        result = _legacy_response(payload.pergunta, user.id, payload.conversation_id, origin="text")
+        with connection() as conn:
+            _log_audit(conn, user.id, "assistant", "ask_text", payload.pergunta.strip()[:80], _device_label(request), {"conversation_id": result["conversation_id"]})
+        return result
     except HTTPException:
         raise
     except Exception as exc:
@@ -1075,6 +1129,7 @@ def ask_assistant_legacy(payload: LegacyAssistantQuestion, user: User = Depends(
 
 @app.post("/api/assistente/audio")
 async def ask_assistant_audio(
+    request: Request,
     audio: UploadFile = File(...),
     conversation_id: UUID | None = Form(default=None),
     user: User = Depends(current_user),
@@ -1096,6 +1151,8 @@ async def ask_assistant_audio(
         if not transcript:
             raise HTTPException(status_code=422, detail="Não foi possível reconhecer fala nesse áudio.")
         result = await run_in_threadpool(_legacy_response, transcript, user.id, conversation_id, "voice")
+        with connection() as conn:
+            _log_audit(conn, user.id, "assistant", "ask_voice", transcript[:80], _device_label(request), {"conversation_id": result["conversation_id"]})
         return {"transcricao": transcript, **result}
     except HTTPException:
         raise
@@ -1129,18 +1186,403 @@ def _whisper_model():
     return _whisper_instance
 
 @app.delete("/api/documents/{document_id}")
-def delete_document(document_id: UUID, _: User = Depends(admin_user)):
+def delete_document(document_id: UUID, request: Request, admin: User = Depends(admin_user)):
     with connection() as conn:
         row = conn.execute(
-            "DELETE FROM documents WHERE id=%s RETURNING stored_path",
+            "DELETE FROM documents WHERE id=%s RETURNING stored_path, original_filename",
             (document_id,),
         ).fetchone()
     if row is None:
         raise HTTPException(status_code=404, detail="Documento não encontrado.")
+    _log_audit(conn, admin.id, "manual", "delete_manual", row["original_filename"], _device_label(request))
     if row["stored_path"]:
         Path(row["stored_path"]).unlink(missing_ok=True)
     return {"deleted": True}
 
+@app.get("/api/admin/users/{user_id}/activity")
+def admin_user_activity(
+    user_id: int,
+    category: str | None = Query(default=None, pattern="^(assistant|network|manual|session)$"),
+    days: int = Query(default=7, ge=1, le=90),
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _: User = Depends(admin_user),
+):
+    with connection() as conn:
+        user_row = conn.execute(
+            "SELECT id, name, email, role, active FROM users WHERE id=%s",
+            (user_id,),
+        ).fetchone()
+        if user_row is None:
+            raise HTTPException(status_code=404, detail="Conta não encontrada.")
+
+        kpis = conn.execute(
+            """SELECT
+                   COUNT(*) FILTER (WHERE category = 'assistant') AS assistant_queries,
+                   COUNT(*) FILTER (WHERE category = 'network') AS network_views,
+                   COUNT(*) FILTER (WHERE category = 'manual') AS manual_views,
+                   MAX(created_at) AS last_access
+               FROM audit_logs
+               WHERE user_id = %s
+                 AND created_at >= now() - make_interval(days => %s)""",
+            (user_id, days),
+        ).fetchone()
+
+        filters = ["user_id = %s", "created_at >= now() - make_interval(days => %s)"]
+        params: list = [user_id, days]
+        if category:
+            filters.append("category = %s")
+            params.append(category)
+        items = conn.execute(
+            f"""SELECT id, category, action, target, device, metadata, created_at
+                FROM audit_logs
+                WHERE {' AND '.join(filters)}
+                ORDER BY created_at DESC
+                LIMIT %s OFFSET %s""",
+            [*params, limit, offset],
+        ).fetchall()
+
+    return {
+        "user": user_row,
+        "kpis": kpis,
+        "items": items,
+        "days": days,
+        "limit": limit,
+        "offset": offset,
+    }
+
+def _is_safe_zip_member(info: zipfile.ZipInfo, dest_dir: Path) -> bool:
+    name = info.filename
+    if not name or name.endswith("/"):
+        return False
+    # Block symlinks
+    if ((info.external_attr >> 16) & 0o170000) == 0o120000:
+        return False
+    member_path = Path(name)
+    if member_path.is_absolute() or ".." in member_path.parts:
+        return False
+    if "__MACOSX" in member_path.parts:
+        return False
+    resolved = (dest_dir / member_path).resolve()
+    try:
+        resolved.relative_to(dest_dir.resolve())
+    except ValueError:
+        return False
+    return True
+
+
+def _process_schematic_import_job(
+    job_id: UUID,
+    job_dir: Path,
+    saved_files: list[tuple[str, Path]],
+    city_code: str | None,
+) -> None:
+    try:
+        with connection() as conn:
+            conn.execute(
+                "UPDATE schematic_import_jobs SET status = 'processing' WHERE id = %s",
+                (job_id,),
+            )
+
+        for display_name, file_path in saved_files:
+            try:
+                pdf_bytes = file_path.read_bytes()
+                with connection() as conn:
+                    result = import_schematic_pdf(
+                        conn,
+                        pdf_bytes,
+                        display_name,
+                        default_city_code=city_code,
+                    )
+            except Exception as exc:
+                result = {
+                    "filename": display_name,
+                    "status": "error",
+                    "kind": None,
+                    "identifier": None,
+                    "city_code": city_code,
+                    "counts": {},
+                    "warnings": [],
+                    "error": str(exc),
+                }
+
+            item_status = result.get("status")
+            if item_status not in ("ok", "warning", "error"):
+                item_status = "error"
+
+            ok_inc = 1 if item_status == "ok" else 0
+            warn_inc = 1 if item_status == "warning" else 0
+            err_inc = 1 if item_status == "error" else 0
+
+            details = {
+                "counts": result.get("counts") or {},
+                "warnings": result.get("warnings") or [],
+                "error": result.get("error"),
+                "city_code": result.get("city_code"),
+            }
+
+            with connection() as conn:
+                conn.execute(
+                    """INSERT INTO schematic_import_items
+                           (job_id, filename, asset_type, asset_name, status, details)
+                       VALUES (%s, %s, %s, %s, %s, %s)""",
+                    (
+                        job_id,
+                        display_name,
+                        result.get("kind"),
+                        result.get("identifier"),
+                        item_status,
+                        Jsonb(details),
+                    ),
+                )
+                conn.execute(
+                    """UPDATE schematic_import_jobs
+                       SET processed_files = processed_files + 1,
+                           ok_count = ok_count + %s,
+                           warning_count = warning_count + %s,
+                           error_count = error_count + %s
+                       WHERE id = %s""",
+                    (ok_inc, warn_inc, err_inc, job_id),
+                )
+
+        with connection() as conn:
+            conn.execute(
+                """UPDATE schematic_import_jobs
+                   SET status = 'completed', finished_at = now()
+                   WHERE id = %s""",
+                (job_id,),
+            )
+    except Exception:
+        logger.exception("Falha ao processar importação em massa de esquemáticos (job=%s)", job_id)
+        try:
+            with connection() as conn:
+                conn.execute(
+                    """UPDATE schematic_import_jobs
+                       SET status = 'failed', finished_at = now()
+                       WHERE id = %s""",
+                    (job_id,),
+                )
+        except Exception:
+            logger.exception("Falha ao atualizar status failed do job=%s", job_id)
+    finally:
+        shutil.rmtree(job_dir, ignore_errors=True)
+
+
+@app.post("/api/network/import/schematics")
+async def import_schematics(
+    background_tasks: BackgroundTasks,
+    files: list[UploadFile] = File(...),
+    city_code: str | None = Form(default=None),
+    admin: User = Depends(admin_user),
+):
+    if not files:
+        raise HTTPException(status_code=400, detail="Envie ao menos um arquivo .pdf ou um .zip.")
+
+    normalized_city = city_code.strip().upper() if city_code and city_code.strip() else None
+    job_id = uuid4()
+    job_dir = Path(tempfile.mkdtemp(prefix=f"tuxnet_schem_{job_id.hex[:8]}_"))
+    saved_files: list[tuple[str, Path]] = []
+    total_bytes = 0
+
+    try:
+        for idx, upload in enumerate(files):
+            raw_name = (upload.filename or f"arquivo_{idx}").strip()
+            ext = Path(raw_name).suffix.lower()
+
+            if ext == ".zip":
+                zip_path = job_dir / f"upload_{idx}.zip"
+                zip_size = 0
+                with zip_path.open("wb") as out:
+                    while True:
+                        chunk = await upload.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        zip_size += len(chunk)
+                        if zip_size > SCHEMATIC_MAX_TOTAL_BYTES:
+                            raise HTTPException(
+                                status_code=413,
+                                detail="Arquivo .zip excede o limite máximo permitido.",
+                            )
+                        out.write(chunk)
+
+                try:
+                    zf = zipfile.ZipFile(zip_path, "r")
+                except zipfile.BadZipFile as exc:
+                    raise HTTPException(status_code=400, detail="Arquivo .zip inválido ou corrompido.") from exc
+
+                with zf:
+                    for info in zf.infolist():
+                        if not _is_safe_zip_member(info, job_dir):
+                            if info.filename and not info.filename.endswith("/") and "__MACOSX" not in Path(info.filename).parts:
+                                member_path = Path(info.filename)
+                                if member_path.is_absolute() or ".." in member_path.parts:
+                                    raise HTTPException(
+                                        status_code=400,
+                                        detail=f"Caminho inseguro detectado no .zip: {info.filename}",
+                                    )
+                            continue
+                        if Path(info.filename).suffix.lower() != ".pdf":
+                            continue
+                        if len(saved_files) >= SCHEMATIC_MAX_FILES:
+                            raise HTTPException(
+                                status_code=413,
+                                detail=f"Limite máximo de {SCHEMATIC_MAX_FILES} PDFs por lote excedido.",
+                            )
+                        if info.file_size > SCHEMATIC_MAX_SINGLE_BYTES:
+                            raise HTTPException(
+                                status_code=413,
+                                detail=f"PDF excede o limite individual: {info.filename}",
+                            )
+                        if total_bytes + info.file_size > SCHEMATIC_MAX_TOTAL_BYTES:
+                            raise HTTPException(
+                                status_code=413,
+                                detail="Tamanho total descompactado excede o limite permitido (proteção zip-bomb).",
+                            )
+
+                        target_path = job_dir / f"pdf_{len(saved_files):05d}.pdf"
+                        written = 0
+                        with zf.open(info, "r") as src, target_path.open("wb") as dst:
+                            while True:
+                                chunk = src.read(65536)
+                                if not chunk:
+                                    break
+                                written += len(chunk)
+                                total_bytes += len(chunk)
+                                if written > SCHEMATIC_MAX_SINGLE_BYTES:
+                                    raise HTTPException(
+                                        status_code=413,
+                                        detail=f"PDF excede o limite individual: {info.filename}",
+                                    )
+                                if total_bytes > SCHEMATIC_MAX_TOTAL_BYTES:
+                                    raise HTTPException(
+                                        status_code=413,
+                                        detail="Tamanho total descompactado excede o limite permitido (proteção zip-bomb).",
+                                    )
+                                dst.write(chunk)
+                        saved_files.append((info.filename, target_path))
+                zip_path.unlink(missing_ok=True)
+
+            elif ext == ".pdf":
+                if len(saved_files) >= SCHEMATIC_MAX_FILES:
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Limite máximo de {SCHEMATIC_MAX_FILES} PDFs por lote excedido.",
+                    )
+                safe_name = _safe_filename(raw_name)
+                target_path = job_dir / f"pdf_{len(saved_files):05d}.pdf"
+                written = 0
+                with target_path.open("wb") as dst:
+                    while True:
+                        chunk = await upload.read(1024 * 1024)
+                        if not chunk:
+                            break
+                        written += len(chunk)
+                        total_bytes += len(chunk)
+                        if written > SCHEMATIC_MAX_SINGLE_BYTES:
+                            raise HTTPException(
+                                status_code=413,
+                                detail=f"PDF excede o limite individual: {safe_name}",
+                            )
+                        if total_bytes > SCHEMATIC_MAX_TOTAL_BYTES:
+                            raise HTTPException(
+                                status_code=413,
+                                detail="Tamanho total do lote excede o limite permitido.",
+                            )
+                        dst.write(chunk)
+                saved_files.append((safe_name, target_path))
+            else:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Formato não suportado: {raw_name}. Envie apenas .pdf ou .zip.",
+                )
+
+        if not saved_files:
+            raise HTTPException(status_code=400, detail="Nenhum arquivo .pdf válido encontrado no envio.")
+
+        with connection() as conn:
+            conn.execute(
+                """INSERT INTO schematic_import_jobs
+                       (id, user_id, city_code, status, total_files)
+                   VALUES (%s, %s, %s, 'queued', %s)""",
+                (job_id, admin.id, normalized_city, len(saved_files)),
+            )
+    except Exception:
+        shutil.rmtree(job_dir, ignore_errors=True)
+        raise
+
+    background_tasks.add_task(
+        _process_schematic_import_job,
+        job_id,
+        job_dir,
+        saved_files,
+        normalized_city,
+    )
+    return {
+        "job_id": str(job_id),
+        "total_files": len(saved_files),
+        "status": "queued",
+    }
+
+
+@app.get("/api/network/import/schematics/{job_id}")
+def get_schematic_import_job(
+    job_id: UUID,
+    status: str | None = Query(default=None, pattern="^(ok|warning|error)$"),
+    _: User = Depends(admin_user),
+):
+    with connection() as conn:
+        job = conn.execute(
+            """SELECT id, user_id, city_code, status, total_files, processed_files,
+                      ok_count, warning_count, error_count, created_at, finished_at
+               FROM schematic_import_jobs
+               WHERE id = %s""",
+            (job_id,),
+        ).fetchone()
+        if not job:
+            raise HTTPException(status_code=404, detail="Job de importação não encontrado.")
+
+        if status:
+            items = conn.execute(
+                """SELECT id, filename, asset_type, asset_name, status, details, created_at
+                   FROM schematic_import_items
+                   WHERE job_id = %s AND status = %s
+                   ORDER BY id ASC""",
+                (job_id, status),
+            ).fetchall()
+        else:
+            items = conn.execute(
+                """SELECT id, filename, asset_type, asset_name, status, details, created_at
+                   FROM schematic_import_items
+                   WHERE job_id = %s
+                   ORDER BY id ASC""",
+                (job_id,),
+            ).fetchall()
+
+    return {
+        **job,
+        "id": str(job["id"]),
+        "progress": {
+            "processed_files": job["processed_files"],
+            "total_files": job["total_files"],
+        },
+        "items": items,
+    }
+
+
+@app.get("/api/network/import/schematics")
+def list_schematic_import_jobs(_: User = Depends(admin_user)):
+    with connection() as conn:
+        rows = conn.execute(
+            """SELECT id, user_id, city_code, status, total_files, processed_files,
+                      ok_count, warning_count, error_count, created_at, finished_at
+               FROM schematic_import_jobs
+               ORDER BY created_at DESC
+               LIMIT 20"""
+        ).fetchall()
+    return [
+        {**row, "id": str(row["id"])}
+        for row in rows
+    ]
 @app.get("/")
 def root():
     return {"name": "Assistente Técnico Inteligente TUXNET", "docs": "/docs", "health": "/api/health"}

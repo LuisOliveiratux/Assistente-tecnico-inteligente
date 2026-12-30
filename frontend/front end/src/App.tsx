@@ -8,6 +8,8 @@ import Manuais from './pages/Manuais.tsx';
 import Rede from './pages/Rede.tsx';
 import Login from './pages/Login.tsx';
 import Administracao from './pages/Administracao.tsx';
+import AdminUsuarioAtividade from './pages/AdminUsuarioAtividade.tsx';
+import AdminUsuarioConversas from './pages/AdminUsuarioConversas.tsx';
 import { useAuth } from './auth/AuthContext';
 
 function Protegida({ admin = false }: { admin?: boolean }) {
@@ -35,6 +37,8 @@ function App() {
         </Route>
         <Route element={<Protegida admin />}>
           <Route path="/admin" element={<Administracao />} />
+          <Route path="/administracao/usuarios/:id/atividade" element={<AdminUsuarioAtividade />} />
+          <Route path="/administracao/usuarios/:id/conversas" element={<AdminUsuarioConversas />} />
         </Route>
         <Route path="*" element={<Navigate to="/home" replace />} />
       </Routes>

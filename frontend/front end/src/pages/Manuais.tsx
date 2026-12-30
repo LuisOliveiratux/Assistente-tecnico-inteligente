@@ -199,15 +199,14 @@ export default function Manuais() {
       <Aside />
       <main className="content-home tux-home tux-manuals-page">
         <Header />
-        <div className="tux-page-heading">
-          <span className="tux-breadcrumb">Início / Manuais</span>
+        <div className="tux-page-heading tux-manuals-heading">
           <h1>Manuais técnicos</h1>
-          <p>Encontre orientação para cada etapa da sua rede FTTH.</p>
+          <p>Encontre a orientação certa para cada etapa da sua rede FTTH.</p>
         </div>
-        <label className="tux-search">
-          <Search />
+        <label className="tux-search tux-manuals-search">
+          <Search size={18} aria-hidden="true" />
           <input
-            placeholder="Buscar por equipamento, fabricante ou procedimento"
+            placeholder="Buscar manual..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />
@@ -235,31 +234,32 @@ export default function Manuais() {
         </section>
         {user?.role === "admin" && (
           <section className="tux-card tux-manual-upload">
-            <div>
+            <div className="tux-manual-upload-info">
               <h2>Adicionar documentação</h2>
               <p>
                 Envie PDFs, digitalizações, imagens, DOCX, XLSX, PPTX, TXT,
                 Markdown, HTML ou CSV.
               </p>
-            </div>
-            <label className="tux-file-select">
-              <UploadCloud />
-              <span>Selecionar arquivos</span>
-              <input
-                type="file"
-                multiple
-                accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.docx,.xlsx,.pptx,.txt,.md,.html,.htm,.csv"
-                onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
-              />
-            </label>
-            <div className="tux-row">
               <small>
                 {files.length
                   ? files.map((f) => f.name).join(", ")
                   : "Até 200 MB por arquivo"}
               </small>
+              </div>
+            <div className="tux-manual-upload-actions">
+              <label className="tux-file-select">
+                <UploadCloud size={17} aria-hidden="true" />
+                <span>Selecionar arquivos</span>
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf,.png,.jpg,.jpeg,.tif,.tiff,.bmp,.webp,.docx,.xlsx,.pptx,.txt,.md,.html,.htm,.csv"
+                  onChange={(e) => setFiles(Array.from(e.target.files ?? []))}
+                />
+              </label>
               <button
-                className="tux-primary"
+                type="button"
+                className="tux-manual-upload-btn"
                 disabled={!files.length || busy}
                 onClick={() => void upload()}
               >
@@ -300,15 +300,18 @@ export default function Manuais() {
           <div className="tux-manual-grid">
             {shown.map((doc) => (
               <article className="tux-manual-card" key={doc.id}>
-                <div className="tux-row">
-                  <span className="tux-doc-icon">
-                    <FileText />
-                  </span>
-                  <span className="tux-doc-category">
-                    {tipoDoc(doc.original_filename)}
-                  </span>
+                <div className="tux-manual-card-head">
+                  <div className="tux-manual-card-meta">
+                    <span className="tux-doc-icon">
+                      <FileText size={18} aria-hidden="true" />
+                    </span>
+                    <span className="tux-doc-category">
+                      {tipoDoc(doc.original_filename)}
+                    </span>
+                  </div>
                   <button
-                    className="tux-manual-star"
+                    type="button"
+                    className={`tux-manual-star ${favorites.includes(doc.id) ? "is-active" : ""}`}
                     aria-label={
                       favorites.includes(doc.id)
                         ? "Remover dos favoritos"
@@ -317,6 +320,7 @@ export default function Manuais() {
                     onClick={() => toggleFavorite(doc.id)}
                   >
                     <Star
+                      size={18}
                       fill={
                         favorites.includes(doc.id) ? "currentColor" : "none"
                       }
@@ -335,38 +339,46 @@ export default function Manuais() {
                     : statusLabel[doc.status]}
                 </span>
                 {doc.status === "failed" && doc.error_message && (
-                  <small className="tux-error">{doc.error_message}</small>
+                  <small className="tux-manual-error-detail">{doc.error_message}</small>
                 )}
                 <div className="tux-row tux-manual-card-actions">
                   <button
+                    type="button"
+                    className="tux-manual-open-btn"
                     disabled={doc.status !== "ready"}
                     onClick={() => void open(doc)}
                   >
                     Abrir manual
                   </button>
-                  <button
-                    disabled={
-                      doc.status !== "ready" || offlineIds.includes(doc.id)
-                    }
-                    aria-label="Salvar manual para uso offline"
-                    title={
-                      offlineIds.includes(doc.id)
-                        ? "Já salvo neste dispositivo"
-                        : "Salvar para uso offline"
-                    }
-                    onClick={() => void downloadOffline(doc)}
-                  >
-                    <Download />
-                  </button>
-                  {user?.role === "admin" && (
+                  <div className="tux-manual-card-tools">
                     <button
-                      aria-label="Excluir documento"
-                      title="Excluir"
-                      onClick={() => void removeDocument(doc)}
+                      type="button"
+                      className="tux-manual-download-btn"
+                      disabled={
+                        doc.status !== "ready" || offlineIds.includes(doc.id)
+                      }
+                      aria-label="Salvar manual para uso offline"
+                      title={
+                        offlineIds.includes(doc.id)
+                          ? "Já salvo neste dispositivo"
+                          : "Salvar para uso offline"
+                      }
+                      onClick={() => void downloadOffline(doc)}
                     >
-                      <Trash2 /> Excluir
+                     <Download size={17} aria-hidden="true" /> 
                     </button>
-                  )}
+                    {user?.role === "admin" && (
+                      <button
+                        type="button"
+                        className="tux-manual-delete-btn"
+                        aria-label="Excluir documento"
+                        title="Excluir"
+                        onClick={() => void removeDocument(doc)}
+                      >
+                        <Trash2 size={16} aria-hidden="true" /> Excluir
+                      </button>
+                    )}
+                  </div>
                 </div>
               </article>
             ))}

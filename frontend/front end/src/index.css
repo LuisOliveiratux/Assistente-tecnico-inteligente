@@ -11,8 +11,25 @@
     BlinkMacSystemFont,
     "Segoe UI",
     sans-serif;
-  color: #211344;
-  background: #faf9fd;
+  --tux-bg: #faf9fd;
+  --tux-surface: #ffffff;
+  --tux-sidebar: #24064c;
+  --tux-primary: #4c1d95;
+  --tux-primary-soft: #f1eafb;
+  --tux-accent: #ffd12a;
+  --tux-text: #211344;
+  --tux-muted: #6f5d87;
+  --tux-line: #e7def4;
+  --line: var(--tux-line);
+  --tux-success-bg: #e7f8ef;
+  --tux-success-text: #166534;
+  --tux-danger-bg: #fdecec;
+  --tux-danger-text: #b42318;
+  --tux-radius-card: 16px;
+  --tux-radius-pill: 999px;
+  --tux-shadow-soft: 0 6px 20px rgba(36, 6, 76, 0.06);
+  color: var(--tux-text);
+  background: var(--tux-bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -28,7 +45,7 @@ body,
 }
 body {
   margin: 0;
-  background: #faf9fd;
+  background: var(--tux-bg);
 }
 #root {
   min-height: 100svh;

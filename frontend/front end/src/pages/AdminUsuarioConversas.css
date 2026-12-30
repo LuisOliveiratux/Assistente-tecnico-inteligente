@@ -1,0 +1,267 @@
+.tux-uconv-page {
+  display: grid;
+  gap: 16px;
+}
+.tux-uconv-breadcrumb {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.86rem;
+}
+.tux-uconv-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--tux-line, #e7def4);
+  border-radius: var(--tux-radius-pill, 999px);
+  background: var(--tux-surface, #ffffff);
+  color: var(--tux-text, #211344);
+  font-weight: 700;
+  text-decoration: none;
+}
+.tux-uconv-back:hover {
+  background: var(--tux-primary-soft, #f1eafb);
+  color: var(--tux-primary, #4c1d95);
+}
+.tux-uconv-sep,
+.tux-uconv-current {
+  color: var(--tux-muted, #6f5d87);
+  font-weight: 500;
+}
+.tux-uconv-header {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+}
+.tux-uconv-header h1 {
+  font-size: clamp(1.5rem, 2.2vw, 2rem);
+  color: var(--tux-text, #211344);
+}
+.tux-uconv-header p {
+  margin-top: 4px;
+  color: var(--tux-muted, #6f5d87);
+  font-size: 0.92rem;
+}
+.tux-uconv-activity-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: 1px solid var(--tux-line, #e7def4);
+  border-radius: var(--tux-radius-pill, 999px);
+  background: var(--tux-surface, #ffffff);
+  color: var(--tux-primary, #4c1d95);
+  font-size: 0.86rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.tux-uconv-activity-btn:hover {
+  background: var(--tux-primary-soft, #f1eafb);
+}
+.tux-uconv-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.tux-uconv-search {
+  flex: 1 1 300px;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--tux-line, #e7def4);
+  border-radius: var(--tux-radius-pill, 999px);
+  background: var(--tux-surface, #ffffff);
+  color: var(--tux-muted, #6f5d87);
+  box-shadow: var(--tux-shadow-soft, 0 6px 20px rgba(36, 6, 76, 0.06));
+}
+.tux-uconv-search input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: var(--tux-text, #211344);
+  font: inherit;
+  font-size: 0.9rem;
+}
+.tux-uconv-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tux-uconv-pills button {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--tux-line, #e7def4);
+  border-radius: var(--tux-radius-pill, 999px);
+  background: var(--tux-surface, #ffffff);
+  color: var(--tux-primary, #4c1d95);
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tux-uconv-pills button.is-active {
+  border-color: var(--tux-primary, #4c1d95);
+  background: var(--tux-primary, #4c1d95);
+  color: #ffffff;
+}
+.tux-uconv-layout {
+  display: grid;
+  grid-template-columns: minmax(270px, 0.82fr) minmax(0, 1.48fr);
+  gap: 16px;
+  align-items: start;
+}
+.tux-uconv-list-card,
+.tux-uconv-detail-card {
+  border-radius: var(--tux-radius-card, 16px);
+  border: 1px solid var(--tux-line, #e7def4);
+  background: var(--tux-surface, #ffffff);
+  box-shadow: var(--tux-shadow-soft, 0 6px 20px rgba(36, 6, 76, 0.06));
+}
+.tux-uconv-list-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.tux-uconv-list-head h2 {
+  font-size: 1rem;
+  color: var(--tux-text, #211344);
+}
+.tux-uconv-list-head span {
+  padding: 2px 10px;
+  border-radius: var(--tux-radius-pill, 999px);
+  background: var(--tux-primary-soft, #f1eafb);
+  color: var(--tux-primary, #4c1d95);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+.tux-uconv-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+  max-height: 560px;
+  overflow-y: auto;
+}
+.tux-uconv-item {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px;
+  border: 1px solid transparent;
+  border-radius: 12px;
+  background: var(--tux-bg, #faf9fd);
+  text-align: left;
+  cursor: pointer;
+}
+.tux-uconv-item:hover {
+  border-color: var(--tux-line, #e7def4);
+}
+.tux-uconv-item.is-active {
+  border-color: var(--tux-primary, #4c1d95);
+  background: var(--tux-primary-soft, #f1eafb);
+}
+.tux-uconv-item-icon {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--tux-surface, #ffffff);
+  color: var(--tux-primary, #4c1d95);
+}
+.tux-uconv-item-body {
+  min-width: 0;
+  display: grid;
+  gap: 3px;
+}
+.tux-uconv-item-body strong {
+  font-size: 0.88rem;
+  color: var(--tux-text, #211344);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.tux-uconv-item-body small {
+  font-size: 0.76rem;
+  color: var(--tux-muted, #6f5d87);
+}
+.tux-uconv-detail-card {
+  display: grid;
+  gap: 16px;
+  min-height: 380px;
+}
+.tux-uconv-detail-head {
+  display: grid;
+  gap: 6px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--tux-line, #e7def4);
+}
+.tux-uconv-origin-badge {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 10px;
+  border-radius: var(--tux-radius-pill, 999px);
+  background: var(--tux-primary-soft, #f1eafb);
+  color: var(--tux-primary, #4c1d95);
+  font-size: 0.74rem;
+  font-weight: 700;
+}
+.tux-uconv-detail-head h2 {
+  font-size: 1.2rem;
+  color: var(--tux-text, #211344);
+}
+.tux-uconv-detail-head small {
+  color: var(--tux-muted, #6f5d87);
+  font-size: 0.82rem;
+}
+.tux-uconv-messages {
+  display: grid;
+  gap: 10px;
+}
+.tux-uconv-bubble {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  max-width: 88%;
+}
+.tux-uconv-bubble strong {
+  font-size: 0.74rem;
+  color: var(--tux-primary, #4c1d95);
+}
+.tux-uconv-bubble p {
+  white-space: pre-wrap;
+  line-height: 1.5;
+  font-size: 0.9rem;
+  color: var(--tux-text, #211344);
+}
+.tux-uconv-bubble.is-user {
+  justify-self: end;
+  background: var(--tux-bg, #faf9fd);
+  border: 1px solid var(--tux-line, #e7def4);
+}
+.tux-uconv-bubble.is-assistant {
+  justify-self: start;
+  background: var(--tux-primary-soft, #f1eafb);
+}
+.tux-uconv-sources {
+  display: grid;
+}

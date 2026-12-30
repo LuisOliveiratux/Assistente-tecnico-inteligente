@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import axios from "axios";
 import { Link } from "react-router-dom";
+import { Activity, BookOpen, MessageSquare } from "lucide-react";
 import { api } from "../lib/api";
 import Aside from "../componentes/Aside";
 import Header from "../componentes/Header";
@@ -274,7 +275,8 @@ export default function Administracao() {
             <h1>Administração</h1>
             <p>Gerencie acessos, documentos e atualizações da rede FTTH.</p>
           </div>
-          <Link className="tux-primary" to="/manuais">
+          <Link className="tux-admin-accent-btn" to="/manuais">
+            <BookOpen size={17} aria-hidden="true" />
             Gerenciar documentação
           </Link>
         </section>
@@ -642,13 +644,13 @@ export default function Administracao() {
         )}
         {aba === "usuarios" && (
           <div className="tux-admin-grid tux-admin-users">
-            <section className="tux-card">
+            <section className="tux-card tux-admin-user-form-card">
               <h2>Criar acesso</h2>
               <p>
                 As contas são individuais. A senha inicial deve ter pelo menos
                 12 caracteres.
               </p>
-              <form className="tux-admin-form" onSubmit={addUser}>
+              <form className="tux-admin-form tux-admin-user-form" onSubmit={addUser}>
                 <label>
                   Nome
                   <input
@@ -700,20 +702,22 @@ export default function Administracao() {
                     <option value="admin">Administrador · edição</option>
                   </select>
                 </label>
-                <button className="tux-primary" disabled={busy}>
+                <button className="tux-admin-accent-btn tux-admin-submit-full" disabled={busy}>
                   Criar conta
                 </button>
               </form>
             </section>
-            <section className="tux-card">
-              <div className="tux-row">
+            <section className="tux-card tux-admin-accounts-card">
+              <div className="tux-row tux-admin-accounts-head">
                 <h2>Contas cadastradas</h2>
-                <span>{usuarios.length}</span>
+                <span className="tux-admin-count-badge">
+                  {usuarios.length} {usuarios.length === 1 ? "conta" : "contas"}
+                </span>
               </div>
               <div className="tux-team-list">
                 {usuarios.map((item) => (
-                  <article key={item.id}>
-                    <div>
+                  <article key={item.id} className="tux-team-row">
+                    <div className="tux-team-identity">
                       <strong>{item.name}</strong>
                       <small>
                         {item.email} ·{" "}
@@ -723,24 +727,41 @@ export default function Administracao() {
                     <span
                       className={item.active ? "tux-active" : "tux-inactive"}
                     >
-                      {item.active ? "Ativo" : "Desativado"}
+                      {item.active ? "Ativo" : "Inativo"}
                     </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        void run(
-                          () =>
-                            api.patch(`/admin/users/${item.id}/active`, null, {
-                              params: { active: !item.active },
-                            }),
-                          item.active
-                            ? "Conta desativada."
-                            : "Conta reativada.",
-                        )
-                      }
-                    >
-                      {item.active ? "Desativar" : "Reativar"}
-                    </button>
+                    <div className="tux-team-actions">
+                      <Link
+                        className="tux-team-action-btn"
+                        to={`/administracao/usuarios/${item.id}/atividade`}
+                      >
+                        <Activity size={14} aria-hidden="true" />
+                        Ver atividade
+                      </Link>
+                      <Link
+                        className="tux-team-action-btn"
+                        to={`/administracao/usuarios/${item.id}/conversas`}
+                      >
+                        <MessageSquare size={14} aria-hidden="true" />
+                        Ver conversas
+                      </Link>
+                      <button
+                        type="button"
+                        className="tux-team-action-btn"
+                        onClick={() =>
+                          void run(
+                            () =>
+                              api.patch(`/admin/users/${item.id}/active`, null, {
+                                params: { active: !item.active },
+                              }),
+                            item.active
+                              ? "Conta desativada."
+                              : "Conta reativada.",
+                          )
+                        }
+                      >
+                        {item.active ? "Desativar" : "Reativar"}
+                      </button>
+                    </div>
                   </article>
                 ))}
               </div>
