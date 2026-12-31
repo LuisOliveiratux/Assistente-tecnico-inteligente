@@ -112,12 +112,32 @@ export default function AdminUsuarioAtividade() {
     () => (filtro === "Todas" ? rows : rows.filter((row) => row.category === filtro)),
     [rows, filtro],
   );
-
+  const groupedMobileRows = useMemo(() => {
+    const groups = new Map<string, ActivityRow[]>();
+    for (const row of filteredRows) {
+      const day = row.at.split(/[\s,]+/)[0] || "Eventos";
+      const list = groups.get(day) ?? [];
+      list.push(row);
+      groups.set(day, list);
+    }
+    return Array.from(groups.entries());
+  }, [filteredRows]);
   return (
     <div className="home">
       <Aside />
       <main className="content-home tux-home tux-activity-page">
-        <Header />
+        <Header mobileTitle="Atividade" />
+        <div className="tux-admin-sub-mobile-bar">
+          <Link className="tux-admin-sub-mobile-back" to="/admin" aria-label="Voltar para usuários">
+            <ArrowLeft size={20} aria-hidden="true" />
+          </Link>
+          <strong className="tux-admin-sub-mobile-title">Atividade</strong>
+          {usuario && (
+            <span className={usuario.active ? "tux-activity-badge is-active" : "tux-activity-badge is-inactive"}>
+              {usuario.active ? "Ativo" : "Inativo"}
+            </span>
+          )}
+        </div>
 
         <nav className="tux-activity-breadcrumb" aria-label="Navegação">
           <Link className="tux-activity-back" to="/admin">
@@ -160,7 +180,8 @@ export default function AdminUsuarioAtividade() {
             to={`/administracao/usuarios/${id}/conversas`}
           >
             <MessageSquare size={16} aria-hidden="true" />
-            Ver histórico de conversas
+            <span className="tux-act-label-desktop">Ver histórico de conversas</span>
+            <span className="tux-act-label-mobile">Conversas</span>
           </Link>
         </section>
 
@@ -230,6 +251,23 @@ export default function AdminUsuarioAtividade() {
                 ))}
               </tbody>
             </table>
+            <div className="tux-activity-mobile-list">
+              {groupedMobileRows.map(([day, items]) => (
+                <div key={day} className="tux-activity-mobile-group">
+                  <span className="tux-activity-mobile-date">{day}</span>
+                  {items.map((row) => (
+                    <article key={row.id} className="tux-activity-mobile-item">
+                      <div className="tux-activity-mobile-item-head">
+                        <strong>{row.action}</strong>
+                        <small>{row.at}</small>
+                      </div>
+                      <p>{row.target}</p>
+                      <span className="tux-activity-mobile-device">{row.device}</span>
+                    </article>
+                  ))}
+                </div>
+              ))}
+            </div>
             {!filteredRows.length && (
               <p className="tux-activity-empty">
                 Nenhum evento de auditoria registrado ainda para o filtro selecionado.

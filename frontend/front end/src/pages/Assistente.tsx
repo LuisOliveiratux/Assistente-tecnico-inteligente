@@ -4,14 +4,16 @@ import { useSearchParams } from "react-router-dom";
 import axios from "axios";
 import {
   BookOpenText,
-  ChevronRight,
   Copy,
-  Keyboard,
+  History,
+  MessageSquare,
   Mic,
   MicOff,
   Send,
+  Sparkles,
+  Star,
   Volume2,
-  WifiOff,
+  X,
 } from "lucide-react";
 import { useAuth } from "../auth/AuthContext";
 import type { Consulta, Fonte } from "../hooks/types";
@@ -34,6 +36,12 @@ type ConversationDetail = {
   title: string;
   messages: ConversationMessage[];
 };
+type ConversationSummary = {
+  id: string;
+  title: string;
+  created_at: string;
+  updated_at: string;
+};
 type Turn = {
   id: string;
   question: string;
@@ -44,13 +52,13 @@ type Turn = {
 };
 const suggestions = [
   "ONU com LED LOS vermelho",
-  "Como testar o sinal na CTO?",
   "Passo a passo de uma fusão",
 ];
 const getDetail = (error: unknown) =>
   axios.isAxiosError(error) && typeof error.response?.data?.detail === "string"
     ? error.response.data.detail
     : "Não foi possível consultar o assistente. Verifique a API e tente novamente.";
+
 function messagesToTurns(messages: ConversationMessage[]): Turn[] {
   const result: Turn[] = [];
   for (const msg of messages) {
@@ -91,11 +99,13 @@ export default function Assistente() {
   const historyKey = `tuxnet-consultas-v1:${user?.id ?? "local"}`;
   const [turns, setTurns] = useState<Turn[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [recentConversations, setRecentConversations] = useState<ConversationSummary[]>([]);
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [recording, setRecording] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [railOpen, setRailOpen] = useState(false);
   const recorder = useRef<MediaRecorder | null>(null);
   const stream = useRef<MediaStream | null>(null);
   const chunks = useRef<Blob[]>([]);
@@ -130,6 +140,21 @@ export default function Assistente() {
       active = false;
     };
   }, [conversaParam]);
+
+  useEffect(() => {
+    let active = true;
+    api
+      .get<{ items: ConversationSummary[] }>("/conversations")
+      .then(({ data }) => {
+        if (active) setRecentConversations(data.items ?? []);
+      })
+      .catch(() => {
+        if (active) setRecentConversations([]);
+      });
+    return () => {
+      active = false;
+    };
+  }, [conversationId]);
 
   async function ask(question: string, origin: "voice" | "text", audio?: Blob) {
     setBusy(true);
@@ -171,6 +196,7 @@ export default function Assistente() {
       setBusy(false);
     }
   }
+
   async function startVoice() {
     setError("");
     if (
@@ -273,190 +299,260 @@ export default function Assistente() {
     }
   }
 
+  const startToday = new Date();
+  startToday.setHours(0, 0, 0, 0);
+  const startYesterday = new Date(startToday);
+  startYesterday.setDate(startYesterday.getDate() - 1);
+  const todayConversations = recentConversations.filter(
+    (conv) => new Date(conv.updated_at || conv.created_at).getTime() >= startToday.getTime(),
+  );
+  const yesterdayConversations = recentConversations.filter((conv) => {
+    const t = new Date(conv.updated_at || conv.created_at).getTime();
+    return t >= startYesterday.getTime() && t < startToday.getTime();
+  });
+  const olderConversations = recentConversations.filter(
+    (conv) => new Date(conv.updated_at || conv.created_at).getTime() < startYesterday.getTime(),
+  );
+
+  function startNewConversation() {
+    setTurns([]);
+    setConversationId(null);
+    setRailOpen(false);
+    if (conversaParam) setSearchParams({});
+  }
+
+  function renderRailItem(conv: ConversationSummary) {
+    const ativa = (conversationId ?? conversaParam) === conv.id;
+    return (
+      <li key={conv.id}>
+        <button
+          type="button"
+          className={`tux-voice-rail-item ${ativa ? "is-active" : ""}`}
+          onClick={() => {
+            setSearchParams({ conversa: conv.id });
+            setRailOpen(false);
+          }}
+        >
+          <MessageSquare size={16} aria-hidden="true" />
+          <span>
+            <strong>{conv.title}</strong>
+            <small>
+              {new Date(conv.updated_at || conv.created_at).toLocaleDateString("pt-BR", {
+                day: "2-digit",
+                month: "2-digit",
+              })}
+            </small>
+          </span>
+        </button>
+      </li>
+    );
+  }
+
+
   return (
     <div className="home">
       <Aside />
-      <main className="content-home tux-home tux-voice-page">
-        <Header />
-        <div className="tux-page-heading">
-          <span className="tux-breadcrumb">Início / Assistente de Voz</span>
-          <h1>Assistente de Voz</h1>
-          <p>Fale com o Tuxnet ou digite sua dúvida técnica.</p>
-        </div>
-        <div className="tux-offline-banner">
-          <WifiOff />
-          <span>
-            As respostas usam a base de manuais local. O assistente precisa da
-            API e do Ollama acessíveis.
-          </span>
-        </div>
-        <div className="tux-voice-layout">
-          <div className="tux-voice-column">
-            <section className="tux-card tux-voice-card">
-              <h2>Pode falar, técnico!</h2>
-              <p>
-                Descreva o problema e informe o equipamento que está
-                verificando.
-              </p>
+      <main className="content-home tux-home tux-voice-page tux-voice-shell">
+        <Header
+          mobileTitle="Assistente de Voz"
+          mobileAction={
+            <div className="tux-voice-mobile-actions">
               <button
-                className={`tux-voice-orb ${recording ? "is-recording" : ""}`}
-                onClick={() =>
-                  recording ? stopVoice(true) : void startVoice()
-                }
-                disabled={busy}
-                aria-label={
-                  recording ? "Parar gravação e enviar" : "Iniciar gravação"
-                }
+                type="button"
+                className="tux-voice-history-btn"
+                aria-label="Histórico de conversas"
+                onClick={() => setRailOpen(true)}
               >
-                {recording ? <MicOff /> : <Mic />}
+                <History size={18} aria-hidden="true" />
               </button>
-              <strong>
-                {busy
-                  ? "Consultando os manuais…"
-                  : recording
-                    ? "Estou ouvindo…"
-                    : "Pronto para ouvir"}
-              </strong>
-              <small>
-                Clique no microfone para começar. A transcrição é exibida na
-                conversa.
-              </small>
-              <div className="tux-voice-capabilities">
-                <span>
-                  <Mic />
-                  Reconhecimento de voz
-                </span>
-                <span>
-                  <BookOpenText />
-                  Respostas com fontes
-                </span>
-                <span>
-                  <WifiOff />
-                  Documentos offline
-                </span>
-              </div>
-            </section>
-            <section className="tux-card tux-voice-suggestions">
-              <h2>Experimente perguntar</h2>
-              {suggestions.map((question) => (
-                <button key={question} onClick={() => setText(question)}>
-                  {question}
-                  <ChevronRight />
-                </button>
-              ))}
-            </section>
-          </div>
-          <section className="tux-card tux-chat-panel">
-            <div className="tux-row">
-              <div>
-                <h2>Sua conversa</h2>
-                <p>Consulte manuais técnicos e procedimentos da equipe.</p>
-              </div>
-              <button className="tux-link" onClick={() => {setTurns([]); setConversationId(null);if (conversaParam) setSearchParams({});}}>
-                Nova conversa +
+              <button
+                type="button"
+                className="tux-voice-mobile-new"
+                onClick={startNewConversation}
+              >
+                + Nova
               </button>
             </div>
-            <div className="tux-chat-messages">
+            }
+        />
+        <div className="tux-voice-layout-v2">
+          {railOpen && (
+            <div
+              className="tux-voice-backdrop"
+              aria-hidden="true"
+              onClick={() => setRailOpen(false)}
+            />
+          )}
+          <aside className={`tux-voice-rail${railOpen ? " is-open" : ""}`} aria-label="Conversas recentes">
+            <div className="tux-voice-rail-mobile-head">
+              <strong>Tuxnet</strong>
+              <button
+                type="button"
+                className="tux-voice-rail-close"
+                aria-label="Fechar histórico"
+                onClick={() => setRailOpen(false)}
+              >
+                <X size={18} aria-hidden="true" />
+              </button>
+            </div>
+            <button
+              type="button"
+              className="tux-voice-new"
+              onClick={startNewConversation}
+            >
+              + Nova conversa
+            </button>
+            {recentConversations.length === 0 ? (
+              <p className="tux-voice-rail-empty">Nenhuma conversa salva ainda.</p>
+            ) : (
+              <div className="tux-voice-rail-groups">
+                {todayConversations.length > 0 && (
+                  <section>
+                    <span className="tux-voice-rail-title">HOJE</span>
+                    <ul className="tux-voice-rail-list">{todayConversations.map(renderRailItem)}</ul>
+                  </section>
+                )}
+                {yesterdayConversations.length > 0 && (
+                  <section>
+                    <span className="tux-voice-rail-title">ONTEM</span>
+                    <ul className="tux-voice-rail-list">{yesterdayConversations.map(renderRailItem)}</ul>
+                  </section>
+                )}
+                {olderConversations.length > 0 && (
+                  <section>
+                    <span className="tux-voice-rail-title">ANTERIORES</span>
+                    <ul className="tux-voice-rail-list">{olderConversations.map(renderRailItem)}</ul>
+                  </section>
+                )}
+              </div>
+            )}
+          </aside>
+
+          <section className="tux-voice-main">
+            <div className="tux-chat-messages-v2">
               {!turns.length ? (
                 <div className="tux-chat-empty">
                   <BookOpenText />
                   <strong>Suas respostas aparecem aqui</strong>
                   <span>
-                    Comece pelo microfone ou envie uma pergunta por texto.
+                    Comece pelo botão Ouvir ou envie uma pergunta por texto.
                   </span>
                 </div>
               ) : (
                 turns.map((turn) => (
                   <article key={turn.id} className="tux-chat-turn">
-                    <div className="tux-chat-question">
-                      <strong>
-                        Você ·{" "}
-                        {new Date(turn.at).toLocaleTimeString("pt-BR", {
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </strong>
+                    <div className="tux-chat-question-v2">
+                      {turn.origin === "voice" && <Mic size={16} aria-hidden="true" />}
                       <p>{turn.question}</p>
                     </div>
-                    <div className="tux-chat-answer">
-                      <div className="tux-row">
+                    <div className="tux-chat-answer-v2">
+                      <div className="tux-chat-answer-head">
                         <strong>
-                          <BookOpenText /> Tuxnet
+                          <span className="tux-sparkle-icon">
+                            <Sparkles size={15} aria-hidden="true" />
+                          </span>
+                          Orientação do Tuxnet
                         </strong>
-                        <span>
-                          {turn.sources.length
-                            ? "Base de manuais"
-                            : "Assistente técnico"}
-                        </span>
+                        <div className="tux-chat-head-actions">
+                          <button
+                            type="button"
+                            onClick={() => speak(turn.answer)}
+                            aria-label="Ouvir resposta"
+                            title="Ouvir resposta"
+                          >
+                            <Volume2 size={17} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => saveFavorite(turn)}
+                            aria-label="Salvar nos favoritos"
+                            title="Salvar nos favoritos"
+                          >
+                            <Star size={17} />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void copy(turn.answer)}
+                            aria-label="Copiar resposta"
+                            title="Copiar resposta"
+                          >
+                            <Copy size={16} />
+                          </button>
+                        </div>
                       </div>
-                      <p>{turn.answer}</p>
+                      <p className="tux-chat-answer-text">{turn.answer}</p>
                       {turn.sources.length > 0 && (
-                        <div className="tux-chat-sources">
-                          <strong>Fonte da resposta</strong>
+                        <div className="tux-chat-sources-v2">
+                          <span className="tux-sources-label">Fontes:</span>
                           {turn.sources.map((source, index) => (
-                            <small key={index}>
-                              {source.metadados.source?.split(/[\\/]/).pop() ||
+                            <span key={index} className="tux-source-pill">
+                              {source.metadados.source?.split(/[\/]/).pop() ||
                                 `Documento ${index + 1}`}
                               {source.metadados.page != null
                                 ? ` · p. ${source.metadados.page + 1}`
                                 : ""}
-                            </small>
+                            </span>
                           ))}
                         </div>
                       )}
-                      <div className="tux-chat-actions">
-                        <button onClick={() => speak(turn.answer)}>
-                          <Volume2 /> Ouvir resposta
-                        </button>
-                        <button
-                          onClick={() => saveFavorite(turn)}
-                          aria-label="Salvar nos favoritos"
-                        >
-                          ☆
-                        </button>
-                        <button
-                          onClick={() => void copy(turn.answer)}
-                          aria-label="Copiar resposta"
-                        >
-                          <Copy />
-                        </button>
-                      </div>
+                      
                     </div>
                   </article>
                 ))
               )}
             </div>
-            <form className="tux-chat-input" onSubmit={submit}>
-              <Keyboard />
-              <input
-                value={text}
-                onChange={(event) => setText(event.target.value)}
-                placeholder="Prefere digitar? Escreva sua dúvida técnica…"
-                maxLength={4000}
-              />
-              <button
-                disabled={!text.trim() || busy}
-                aria-label="Enviar pergunta"
-              >
-                <Send />
-              </button>
-            </form>
+              {error && (
+              <p className="tux-error" role="alert">
+                {error}
+              </p>
+            )}
+            {notice && (
+              <p className="tux-success" role="status">
+                {notice}
+              </p>
+            )}
+
+            <div className="tux-voice-footer">
+              <div className="tux-voice-chips">
+                {suggestions.map((question) => (
+                  <button key={question} type="button" onClick={() => setText(question)}>
+                    {question}
+                  </button>
+                ))}
+              </div>
+              <form className="tux-chat-composer-v2" onSubmit={submit}>
+                <input
+                  value={text}
+                  onChange={(event) => setText(event.target.value)}
+                  placeholder="Fale ou digite sua dúvida..."
+                  maxLength={4000}
+                />
+                <button
+                  type="button"
+                  className={`tux-listen-btn ${recording ? "is-recording" : ""}`}
+                  onClick={() => (recording ? stopVoice(true) : void startVoice())}
+                  disabled={busy}
+                  aria-label={recording ? "Parar gravação e enviar" : "Ouvir"}
+                >
+                  {recording ? <MicOff size={16} /> : <Mic size={16} />}
+                  <span className="tux-listen-label">{recording ? "Parar" : "Ouvir"}</span>
+                </button>
+                <button
+                  type="submit"
+                  className="tux-send-round"
+                  disabled={!text.trim() || busy}
+                  aria-label="Enviar pergunta"
+                >
+                  <Send size={17} />
+                </button>
+              </form>
+              <p className="tux-voice-footnote">
+                Confira as orientações no manual do fabricante. Nunca olhe diretamente
+                para a fibra óptica.
+              </p>
+            </div>
           </section>
         </div>
-        {error && (
-          <p className="tux-error" role="alert">
-            {error}
-          </p>
-        )}
-        {notice && (
-          <p className="tux-success" role="status">
-            {notice}
-          </p>
-        )}
-        <p className="tux-voice-footnote">
-          Confira as orientações no manual do fabricante. Nunca olhe diretamente
-          para a fibra óptica.
-        </p>
         {recording && (
           <div
             className="tux-listening-overlay"

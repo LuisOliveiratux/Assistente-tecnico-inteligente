@@ -268,7 +268,7 @@ export default function Administracao() {
     <div className="home">
       <Aside />
       <main className="content-home tux-home">
-        <Header />
+        <Header mobileTitle="Administração" />
         <section className="tux-admin-heading">
           <div>
             <span className="tux-admin-kicker">ÁREA RESTRITA · ADMIN</span>
@@ -290,7 +290,8 @@ export default function Administracao() {
             aria-selected={aba === "rede"}
             onClick={() => setAba("rede")}
           >
-            Rede e localizações
+            <span className="tux-tab-label-desktop">Rede e localizações</span>
+            <span className="tux-tab-label-mobile">Rede</span>
           </button>
           <button
             role="tab"
@@ -735,14 +736,16 @@ export default function Administracao() {
                         to={`/administracao/usuarios/${item.id}/atividade`}
                       >
                         <Activity size={14} aria-hidden="true" />
-                        Ver atividade
+                        <span className="tux-tab-label-desktop">Ver atividade</span>
+                        <span className="tux-tab-label-mobile">Atividade</span>
                       </Link>
                       <Link
                         className="tux-team-action-btn"
                         to={`/administracao/usuarios/${item.id}/conversas`}
                       >
                         <MessageSquare size={14} aria-hidden="true" />
-                        Ver conversas
+                        <span className="tux-tab-label-desktop">Ver conversas</span>
+                        <span className="tux-tab-label-mobile">Conversas</span>
                       </Link>
                       <button
                         type="button"

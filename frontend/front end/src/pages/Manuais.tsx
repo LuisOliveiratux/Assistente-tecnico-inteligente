@@ -67,6 +67,8 @@ export default function Manuais() {
   });
   const [offlineIds, setOfflineIds] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [docToDelete, setDocToDelete] = useState<Documento | null>(null);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const load = useCallback(async () => {
@@ -110,7 +112,7 @@ export default function Manuais() {
         const form = new FormData();
         form.append("file", file);
         await api.post("/documents", form);
-        sent++;
+        sent;
       }
       setFiles([]);
       setNotice(`${sent} arquivo(s) enviado(s) para extração e indexação.`);
@@ -164,14 +166,16 @@ export default function Manuais() {
       setError("Não foi possível salvar o arquivo para uso offline.");
     }
   }
-  async function removeDocument(doc: Documento) {
-    if (!window.confirm(`Excluir o documento "${doc.original_filename}"?`)) return;
+  async function confirmRemoveDocument() {
+    if (!docToDelete || deleting) return;
+    setDeleting(true);
     setError("");
     setNotice("");
     try {
-      await api.delete(`/documents/${doc.id}`);
-      setDocuments((current) => current.filter((item) => item.id !== doc.id));
-      setNotice(`Documento "${doc.original_filename}" excluído com sucesso.`);
+      await api.delete(`/documents/${docToDelete.id}`);
+      setDocuments((current) => current.filter((item) => item.id !== docToDelete.id));
+      setNotice(`Documento "${docToDelete.original_filename}" excluído com sucesso.`);
+      setDocToDelete(null);
     } catch (err) {
       setError(
         axios.isAxiosError(err) &&
@@ -179,6 +183,8 @@ export default function Manuais() {
           ? err.response.data.detail
           : "Não foi possível excluir o documento.",
       );
+      } finally {
+      setDeleting(false);
      }
    }
   function toggleFavorite(id: string) {
@@ -198,7 +204,7 @@ export default function Manuais() {
     <div className="home">
       <Aside />
       <main className="content-home tux-home tux-manuals-page">
-        <Header />
+        <Header mobileTitle="Manuais técnicos" />
         <div className="tux-page-heading tux-manuals-heading">
           <h1>Manuais técnicos</h1>
           <p>Encontre a orientação certa para cada etapa da sua rede FTTH.</p>
@@ -373,7 +379,7 @@ export default function Manuais() {
                         className="tux-manual-delete-btn"
                         aria-label="Excluir documento"
                         title="Excluir"
-                        onClick={() => void removeDocument(doc)}
+                        onClick={() => setDocToDelete(doc)}
                       >
                         <Trash2 size={16} aria-hidden="true" /> Excluir
                       </button>
@@ -385,6 +391,47 @@ export default function Manuais() {
           </div>
         )}
       </main>
+      {docToDelete && (
+        <div
+          className="tux-modal-backdrop"
+          role="presentation"
+          onClick={() => {
+            if (!deleting) setDocToDelete(null);
+          }}
+        >
+          <div
+            className="tux-modal-card"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="tux-delete-manual-title"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <h2 id="tux-delete-manual-title">Excluir manual?</h2>
+            <p className="tux-modal-filename">{docToDelete.original_filename}</p>
+            <p className="tux-modal-warning">
+              O documento será removido da biblioteca. Esta ação não pode ser desfeita.
+            </p>
+            <div className="tux-modal-actions">
+              <button
+                type="button"
+                className="tux-modal-cancel-btn"
+                disabled={deleting}
+                onClick={() => setDocToDelete(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="tux-modal-confirm-delete-btn"
+                disabled={deleting}
+                onClick={() => void confirmRemoveDocument()}
+              >
+                {deleting ? "Excluindo…" : "Excluir manual"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

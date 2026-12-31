@@ -312,3 +312,81 @@
     grid-template-columns: 1fr;
   }
 }
+.tux-tab-label-mobile {
+  display: none;
+}
+
+@media (max-width: 768px) {
+  .tux-tab-label-desktop {
+    display: none;
+  }
+  .tux-tab-label-mobile {
+    display: inline;
+  }
+  .tux-admin-tabs {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    gap: 8px;
+    padding-bottom: 4px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .tux-admin-tabs button {
+    flex: 0 0 auto;
+    padding: 8px 14px;
+    font-size: 0.84rem;
+    border-radius: var(--tux-radius-pill, 999px);
+  }
+  .tux-admin-users {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .tux-admin-accounts-card {
+    order: 1;
+    width: 100%;
+    padding: 16px;
+  }
+  .tux-admin-user-form-card {
+    order: 2;
+    width: 100%;
+    padding: 16px;
+  }
+  .tux-team-list article.tux-team-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 10px;
+    padding: 12px 14px;
+  }
+  .tux-team-actions {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 6px;
+    padding-top: 8px;
+    border-top: 1px solid var(--tux-line, #e7def4);
+  }
+  .tux-team-action-btn,
+  .tux-team-list button.tux-team-action-btn {
+    justify-content: center;
+    grid-column: auto;
+    justify-self: stretch;
+    min-height: 34px;
+    padding: 0 8px;
+    font-size: 0.76rem;
+    white-space: nowrap;
+  }
+  .tux-admin-user-form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .tux-admin-user-form label {
+    font-size: 0.78rem;
+  }
+  .tux-admin-user-form input,
+  .tux-admin-user-form select {
+    padding: 8px 10px;
+    font-size: 0.84rem;
+  }
+  .tux-admin-user-form .tux-admin-submit-full {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}

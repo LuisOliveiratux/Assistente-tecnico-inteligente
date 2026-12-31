@@ -199,7 +199,19 @@ export default function AdminUsuarioConversas() {
     <div className="home">
       <Aside />
       <main className="content-home tux-home tux-uconv-page">
-        <Header />
+        <Header mobileTitle={`Conversas · ${nome}`} />
+        <div className="tux-uconv-mobile-bar">
+          <Link className="tux-uconv-mobile-back" to="/admin" aria-label="Voltar para usuários">
+            <ArrowLeft size={20} aria-hidden="true" />
+          </Link>
+          <strong className="tux-uconv-mobile-title">Conversas · {nome}</strong>
+          <Link
+            className="tux-uconv-mobile-act-btn"
+            to={`/administracao/usuarios/${id}/atividade`}
+          >
+            Atividade
+          </Link>
+        </div>
 
         <nav className="tux-uconv-breadcrumb" aria-label="Navegação">
           <Link className="tux-uconv-back" to="/admin">
@@ -230,7 +242,7 @@ export default function AdminUsuarioConversas() {
             <input
               value={busca}
               onChange={(event) => setBusca(event.target.value)}
-              placeholder="Buscar por assunto, CTO ou palavra-chave..."
+              placeholder="Buscar por assunto ou CTO..."
             />
           </label>
           <div className="tux-uconv-pills" role="tablist" aria-label="Filtrar por origem">
@@ -258,7 +270,10 @@ export default function AdminUsuarioConversas() {
         <section className="tux-uconv-layout">
           <aside className="tux-card tux-uconv-list-card" aria-label="Lista de conversas">
             <div className="tux-uconv-list-head">
-              <h2>Conversas</h2>
+              <h2>
+                <span className="tux-uconv-label-desktop">Conversas</span>
+                <span className="tux-uconv-label-mobile">Conversas anteriores</span>
+              </h2>
               <span>{filtradas.length}</span>
             </div>
             {loadingList ? (
@@ -317,7 +332,9 @@ export default function AdminUsuarioConversas() {
                     )}
                   </span>
                   <h2>{detalhe.title || conversaAtivaResumo?.title || "Conversa"}</h2>
-                  <small>{formatDateTime(detalhe.updated_at || detalhe.created_at || conversaAtivaResumo?.updated_at)}</small>
+                  <span className="tux-uconv-detail-meta">
+                    <small>{formatDateTime(detalhe.updated_at || detalhe.created_at || conversaAtivaResumo?.updated_at)}</small>
+                  </span>
                 </header>
 
                 <div className="tux-uconv-messages">
@@ -326,7 +343,16 @@ export default function AdminUsuarioConversas() {
                       key={msg.id ?? index}
                       className={`tux-uconv-bubble ${msg.role === "user" ? "is-user" : "is-assistant"}`}
                     >
-                      <strong>{msg.role === "user" ? nome : "Assistente Tuxnet"}</strong>
+                      <strong>
+                        {msg.role === "user" ? (
+                          nome
+                        ) : (
+                          <>
+                            <span className="tux-uconv-label-desktop">Assistente Tuxnet</span>
+                            <span className="tux-uconv-label-mobile">Orientação do Tuxnet</span>
+                          </>
+                        )}
+                      </strong>
                       <p>{msg.content}</p>
                     </div>
                   ))}
