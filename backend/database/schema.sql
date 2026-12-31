@@ -85,6 +85,26 @@ CREATE TABLE IF NOT EXISTS fiber_connections (
     description TEXT,
     UNIQUE (box_id, incoming_fiber_id, outgoing_fiber_id)
 );
+-- A fusão pertence a uma caixa ou a uma CTO, nunca às duas.
+ALTER TABLE fiber_connections ALTER COLUMN box_id DROP NOT NULL;
+ALTER TABLE fiber_connections ADD COLUMN IF NOT EXISTS cto_name TEXT
+    REFERENCES ctos(name) ON UPDATE CASCADE ON DELETE CASCADE;
+ALTER TABLE fiber_connections ADD COLUMN IF NOT EXISTS via_splitter TEXT;
+ALTER TABLE fiber_connections ADD COLUMN IF NOT EXISTS source TEXT NOT NULL DEFAULT 'manual';
+ALTER TABLE fiber_connections DROP CONSTRAINT IF EXISTS fiber_connections_owner_check;
+ALTER TABLE fiber_connections ADD CONSTRAINT fiber_connections_owner_check
+    CHECK (num_nonnulls(box_id, cto_name) = 1);
+CREATE UNIQUE INDEX IF NOT EXISTS fiber_connections_cto_uidx
+    ON fiber_connections (cto_name, incoming_fiber_id, outgoing_fiber_id) WHERE cto_name IS NOT NULL;
+-- Portas de atendimento lidas do esquemático da CTO.
+CREATE TABLE IF NOT EXISTS cto_ports (
+    cto_name TEXT NOT NULL REFERENCES ctos(name) ON UPDATE CASCADE ON DELETE CASCADE,
+    splitter TEXT NOT NULL,
+    port INTEGER NOT NULL CHECK (port > 0),
+    customer_code TEXT NOT NULL,
+    customer_label TEXT,
+    PRIMARY KEY (cto_name, splitter, port)
+);
 CREATE INDEX IF NOT EXISTS fiber_connections_in_idx ON fiber_connections (incoming_fiber_id);
 CREATE INDEX IF NOT EXISTS fiber_connections_out_idx ON fiber_connections (outgoing_fiber_id);
 
