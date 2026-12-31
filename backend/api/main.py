@@ -575,7 +575,7 @@ def trace_cto_fiber_path(name: str, request: Request, user: User = Depends(curre
             return {"cto": name, "traceable": False, "reason": "Fibra alimentadora ainda não foi cadastrada.", "path": []}
         path = conn.execute(
             """WITH RECURSIVE trace(fiber_id,hop,visited,via_box_id,connection_id) AS (
-+                  SELECT %s::bigint,0,ARRAY[%s::bigint],NULL::bigint,NULL::bigint
+                  SELECT %s::bigint,0,ARRAY[%s::bigint],NULL::bigint,NULL::bigint
                    UNION ALL
                    SELECT fc.incoming_fiber_id,t.hop+1,t.visited||fc.incoming_fiber_id,fc.box_id,fc.id
                    FROM trace t JOIN fiber_connections fc ON fc.outgoing_fiber_id=t.fiber_id
