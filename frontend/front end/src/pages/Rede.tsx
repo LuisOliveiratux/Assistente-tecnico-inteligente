@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import axios from "axios";
 import { ArrowLeft, ChevronRight, Folder, Search, X } from "lucide-react";
@@ -39,6 +39,7 @@ type Fusion = {
   outgoing_fiber_number: number;
   outgoing_color: string | null;
   loss_db: number | null;
+  via_splitter: string | null;
   description: string | null;
 };
 type FiberPath = {
@@ -47,9 +48,16 @@ type FiberPath = {
   fiber_number: number;
   color: string | null;
   via_box: string | null;
+  via_splitter: string | null;
   loss_db: number | null;
   description: string | null;
   cable_length_m: number | null;
+};
+type CtoPort = {
+  splitter: string;
+  port: number;
+  customer_code: string;
+  customer_label: string | null;
 };
 type CitySummary = { city_code: string; ctos: number; boxes: number };
 
@@ -95,6 +103,19 @@ function coords(geometry: Geometry | undefined) {
   return `${value[1].toFixed(6)}, ${value[0].toFixed(6)}`;
 }
 
+function descreverFusao(fusion: Fusion) {
+  const ponta = (cabo: string, fibra: number, cor: string | null) =>
+    `${cabo} · fibra ${fibra} (${cor ?? "cor pendente"})`;
+  return [
+    `${ponta(fusion.incoming_cable, fusion.incoming_fiber_number, fusion.incoming_color)} → ${ponta(fusion.outgoing_cable, fusion.outgoing_fiber_number, fusion.outgoing_color)}`,
+    fusion.via_splitter,
+    fusion.loss_db == null ? null : `${fusion.loss_db} dB`,
+    fusion.description,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
 function detalheErro(error: unknown) {
   const detail = axios.isAxiosError(error)
     ? error.response?.data?.detail
@@ -106,12 +127,12 @@ function detalheErro(error: unknown) {
 
 export default function Rede() {
   const { user } = useAuth();
-  const [cidade, setCidade] = useState("");
   const [cidadeAtiva, setCidadeAtiva] = useState("");
   const [buscaGlobal, setBuscaGlobal] = useState("");
   const [nivel, setNivel] = useState<1 | 2>(1);
-  const [allCtos, setAllCtos] = useState<Cto[]>([]);
-  const [allBoxes, setAllBoxes] = useState<Box[]>([]);
+  const [subpastas, setSubpastas] = useState<CitySummary[]>([]);
+  const [termo, setTermo] = useState("");
+  const [total, setTotal] = useState(0);
   const [aba, setAba] = useState<"ctos" | "caixas">("ctos");
   const [ctos, setCtos] = useState<Cto[]>([]);
   const [caixas, setCaixas] = useState<Box[]>([]);
@@ -127,6 +148,8 @@ export default function Rede() {
   const [pathCto, setPathCto] = useState<string | null>(null);
   const [fiberPath, setFiberPath] = useState<FiberPath[]>([]);
   const [pathNote, setPathNote] = useState("");
+  const [ctoFusions, setCtoFusions] = useState<Fusion[]>([]);
+  const [ctoPorts, setCtoPorts] = useState<CtoPort[]>([]);
   const [schemFiles, setSchemFiles] = useState<File[]>([]);
   const [schemCity, setSchemCity] = useState("");
   const [schemBusy, setSchemBusy] = useState(false);
@@ -138,47 +161,65 @@ export default function Rede() {
 
   const carregarResumo = useCallback(async () => {
     try {
-      const [ctosRes, boxesRes] = await Promise.all([
-        api.get<{ items: Cto[] }>("/network/ctos", {
-          params: { limit: 1000, offset: 0 },
-        }),
-        api.get<{ items: Box[] }>("/network/boxes", {
-          params: { limit: 1000, offset: 0 },
-        }),
-      ]);
-      setAllCtos(ctosRes.data.items ?? []);
-      setAllBoxes(boxesRes.data.items ?? []);
+      const { data } = await api.get<{ items: CitySummary[] }>(
+        "/network/summary",
+      );
+      setSubpastas(data.items ?? []);
     } catch (error) {
       setErro(detalheErro(error));
     }
   }, []);
 
-  const carregar = useCallback(async () => {
-    setErro("");
-    try {
-      if (aba === "ctos") {
-        const { data } = await api.get<{ items: Cto[] }>("/network/ctos", {
-          params: { city_code: cidadeAtiva, limit: pageSize, offset },
-        });
-        setCtos(data.items);
-      } else {
-        const { data } = await api.get<{ items: Box[] }>("/network/boxes", {
-          params: { city_code: cidadeAtiva, limit: pageSize, offset },
-        });
-        setCaixas(data.items);
-      }
-    } catch (error) {
-      setErro(detalheErro(error));
-    }
-  }, [aba, cidadeAtiva, offset]);
+  // A busca é feita no banco, então espera a pessoa parar de digitar.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setTermo(buscaGlobal.trim());
+      setOffset(0);
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [buscaGlobal]);
+
+  useEffect(() => {
+    if (nivel !== 2) return;
+    // Descarta a resposta de uma busca antiga que chegue depois da atual.
+    let active = true;
+    const params = {
+      city_code: cidadeAtiva || undefined,
+      search: termo || undefined,
+      limit: pageSize,
+      offset,
+    };
+    const request =
+      aba === "ctos"
+        ? api
+            .get<{ items: Cto[]; total: number }>("/network/ctos", { params })
+            .then(({ data }) => {
+              if (!active) return;
+              setCtos(data.items);
+              setTotal(data.total);
+            })
+        : api
+            .get<{ items: Box[]; total: number }>("/network/boxes", { params })
+            .then(({ data }) => {
+              if (!active) return;
+              setCaixas(data.items);
+              setTotal(data.total);
+            });
+    request
+      .then(() => {
+        if (active) setErro("");
+      })
+      .catch((error) => {
+        if (active) setErro(detalheErro(error));
+      });
+    return () => {
+      active = false;
+    };
+  }, [nivel, aba, cidadeAtiva, termo, offset, refreshKey]);
 
   useEffect(() => {
     void carregarResumo();
   }, [carregarResumo, refreshKey]);
-
-  useEffect(() => {
-    if (nivel === 2) void carregar();
-  }, [nivel, carregar, refreshKey]);
 
   useEffect(() => {
     if (
@@ -204,92 +245,43 @@ export default function Rede() {
     return () => window.clearInterval(timer);
   }, [schemJob?.id, schemJob?.status]);
 
-  const subpastas = useMemo<CitySummary[]>(() => {
-    const map = new Map<string, CitySummary>();
-    for (const cto of allCtos) {
-      const code = (cto.city_code || "SEM").toUpperCase();
-      const entry = map.get(code) ?? { city_code: code, ctos: 0, boxes: 0 };
-      entry.ctos += 1;
-      map.set(code, entry);
-    }
-    for (const box of allBoxes) {
-      const code = (box.city_code || "SEM").toUpperCase();
-      const entry = map.get(code) ?? { city_code: code, ctos: 0, boxes: 0 };
-      entry.boxes += 1;
-      map.set(code, entry);
-    }
-    return Array.from(map.values()).sort((a, b) =>
-      a.city_code.localeCompare(b.city_code),
+  const resumoCidadeAtiva = subpastas
+    .filter((item) => !cidadeAtiva || item.city_code === cidadeAtiva)
+    .reduce(
+      (soma, item) => ({
+        ctos: soma.ctos + item.ctos,
+        boxes: soma.boxes + item.boxes,
+      }),
+      { ctos: 0, boxes: 0 },
     );
-  }, [allCtos, allBoxes]);
-
-  const resumoCidadeAtiva = useMemo(() => {
-    if (!cidadeAtiva) {
-      return { ctos: allCtos.length, boxes: allBoxes.length };
-    }
-    return (
-      subpastas.find((item) => item.city_code === cidadeAtiva) ?? {
-        ctos: ctos.length,
-        boxes: caixas.length,
-      }
-    );
-  }, [
-    cidadeAtiva,
-    subpastas,
-    allCtos.length,
-    allBoxes.length,
-    ctos.length,
-    caixas.length,
-  ]);
-
-  const ctosFiltrados = useMemo(() => {
-    const termo = buscaGlobal.trim().toLowerCase();
-    if (!termo) return ctos;
-    return (cidadeAtiva ? ctos : allCtos).filter(
-      (cto) =>
-        cto.name.toLowerCase().includes(termo) ||
-        (cto.city_code ?? "").toLowerCase().includes(termo) ||
-        (cto.feeder_cable ?? "").toLowerCase().includes(termo),
-    );
-  }, [buscaGlobal, ctos, allCtos, cidadeAtiva]);
-
-  const caixasFiltradas = useMemo(() => {
-    const termo = buscaGlobal.trim().toLowerCase();
-    if (!termo) return caixas;
-    return (cidadeAtiva ? caixas : allBoxes).filter(
-      (box) =>
-        box.name.toLowerCase().includes(termo) ||
-        (box.city_code ?? "").toLowerCase().includes(termo),
-    );
-  }, [buscaGlobal, caixas, allBoxes, cidadeAtiva]);
 
   function abrirCidade(code: string) {
-    setCidade(code);
     setCidadeAtiva(code);
     setBuscaGlobal("");
+    setTermo("");
     setOffset(0);
     setNivel(2);
   }
 
   async function consultarElemento(event: FormEvent) {
     event.preventDefault();
-    const termo = buscaGlobal.trim();
+    const busca = buscaGlobal.trim();
     setOffset(0);
+    setTermo(busca);
     if (nivel === 2 && cidadeAtiva) {
       return;
     }
-    if (!termo) {
+    if (!busca) {
       setNivel(1);
       return;
     }
-    const upper = termo.toUpperCase();
+    const upper = busca.toUpperCase();
     const matchCidade = subpastas.find((item) => item.city_code === upper);
     if (matchCidade) {
       abrirCidade(matchCidade.city_code);
       return;
     }
     setCidadeAtiva("");
-    setCidade("");
     setNivel(2);
   }
 
@@ -391,8 +383,16 @@ export default function Rede() {
   async function rastrear(cto: Cto) {
     setPathCto(cto.name);
     setFiberPath([]);
+    setCtoFusions([]);
+    setCtoPorts([]);
     setPathNote("Consultando fusões registradas…");
     try {
+      const documentation = await api.get<{
+        fusions: Fusion[];
+        ports: CtoPort[];
+      }>(`/network/ctos/${encodeURIComponent(cto.name)}/documentation`);
+      setCtoFusions(documentation.data.fusions);
+      setCtoPorts(documentation.data.ports);
       const { data } = await api.get<{
         path_from_cto?: FiberPath[];
         traceable: boolean;
@@ -764,7 +764,6 @@ export default function Rede() {
                   setNivel(1);
                   setBuscaGlobal("");
                   setCidadeAtiva("");
-                  setCidade("");
                 }}
               >
                 <ArrowLeft size={20} aria-hidden="true" />
@@ -784,7 +783,6 @@ export default function Rede() {
                   setNivel(1);
                   setBuscaGlobal("");
                   setCidadeAtiva("");
-                  setCidade("");
                 }}
               >
                 <ArrowLeft size={15} aria-hidden="true" />
@@ -849,7 +847,7 @@ export default function Rede() {
                     setOffset(0);
                   }}
                 >
-                  CTOs ({ctosFiltrados.length})
+                  CTOs{aba === "ctos" ? ` (${total})` : ""}
                 </button>
                 <button
                   type="button"
@@ -860,7 +858,7 @@ export default function Rede() {
                     setOffset(0);
                   }}
                 >
-                  Caixas ({caixasFiltradas.length})
+                  Caixas{aba === "caixas" ? ` (${total})` : ""}
                 </button>
               </div>
               <span className="tux-network-page-meta">
@@ -883,7 +881,7 @@ export default function Rede() {
                     </tr>
                   </thead>
                   <tbody>
-                    {ctosFiltrados.map((cto) => {
+                    {ctos.map((cto) => {
                       const signalClass =
                         cto.signal_dbm == null
                           ? "is-pending"
@@ -932,7 +930,7 @@ export default function Rede() {
                   </tbody>
                 </table>
                 <div className="tux-cto-mobile-list">
-                  {ctosFiltrados.map((cto) => {
+                  {ctos.map((cto) => {
                     const signalClass =
                       cto.signal_dbm == null
                         ? "is-pending"
@@ -976,9 +974,9 @@ export default function Rede() {
                     );
                   })}
                 </div>
-                {ctosFiltrados.length === 0 && (
+                {ctos.length === 0 && (
                   <p>
-                    Nenhuma CTO nessa página. Importe o KML ou ajuste o filtro.
+                    Nenhuma CTO encontrada. Confira o nome ou importe o KML.
                   </p>
                 )}
                 {pathCto && (
@@ -1004,6 +1002,7 @@ export default function Rede() {
                             {step.via_box
                               ? ` · emenda em ${step.via_box}`
                               : " · ponto da CTO"}
+                            {step.via_splitter ? ` · ${step.via_splitter}` : ""}
                             {step.cable_length_m == null
                               ? ""
                               : ` · traçado KML ${step.cable_length_m} m`}
@@ -1022,12 +1021,37 @@ export default function Rede() {
                         </small>
                       )
                     )}
+                    {ctoFusions.length > 0 && (
+                      <>
+                        <h3>Fusões dentro da CTO</h3>
+                        <ol>
+                          {ctoFusions.map((fusion) => (
+                            <li key={fusion.id}>{descreverFusao(fusion)}</li>
+                          ))}
+                        </ol>
+                      </>
+                    )}
+                    {ctoPorts.length > 0 && (
+                      <>
+                        <h3>Portas ocupadas</h3>
+                        <ol>
+                          {ctoPorts.map((port) => (
+                            <li key={`${port.splitter}-${port.port}`}>
+                              Porta {port.port}: {port.customer_code}
+                              {port.customer_label
+                                ? ` · ${port.customer_label}`
+                                : ""}
+                            </li>
+                          ))}
+                        </ol>
+                      </>
+                    )}
                   </aside>
                 )}
               </div>
             ) : (
               <div className="tux-box-list">
-                {caixasFiltradas.map((box) => (
+                {caixas.map((box) => (
                   <article key={box.id}>
                     <button
                       type="button"
@@ -1057,18 +1081,7 @@ export default function Rede() {
                         ) : (
                           fusions[box.id].map((fusion) => (
                             <p key={fusion.id}>
-                              {fusion.incoming_cable} · fibra{" "}
-                              {fusion.incoming_fiber_number} (
-                              {fusion.incoming_color ?? "cor pendente"}){" → "}
-                              {fusion.outgoing_cable} · fibra{" "}
-                              {fusion.outgoing_fiber_number} (
-                              {fusion.outgoing_color ?? "cor pendente"})
-                              {fusion.loss_db == null
-                                ? ""
-                                : ` · ${fusion.loss_db} dB`}
-                              {fusion.description
-                                ? ` · ${fusion.description}`
-                                : ""}
+                              {descreverFusao(fusion)}
                               {user?.role === "admin" && (
                                 <button
                                   className="tux-fusion-remove"
@@ -1087,12 +1100,12 @@ export default function Rede() {
                     )}
                   </article>
                 ))}
-                {caixasFiltradas.length === 0 && (
+                {caixas.length === 0 && (
                   <p>Nenhuma caixa encontrada nessa página.</p>
                 )}
               </div>
             )}
-            {cidade && (
+            {total > pageSize && (
               <div className="tux-network-pagination">
                 <button
                   type="button"
@@ -1105,7 +1118,7 @@ export default function Rede() {
                 </button>
                 <button
                   type="button"
-                  disabled={(aba === "ctos" ? ctos : caixas).length < pageSize}
+                  disabled={offset + pageSize >= total}
                   onClick={() => setOffset((value) => value + pageSize)}
                 >
                   Próxima

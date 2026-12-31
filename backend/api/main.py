@@ -28,6 +28,7 @@ from api.db import close_pool, connection, open_pool
 from api.auth import User, admin_user, current_user, hash_password, issue_token, seed_initial_admin, verify_password
 from api.documents import answer_question, index_document
 from api.network.kml_importer import parse_kml, to_copy_row
+from api.network.lookup import cto_ports, element_connections, name_filter
 
 logger = logging.getLogger("tuxnet.api")
 
@@ -375,7 +376,7 @@ def _persist_kml_assets(assets) -> dict[str, int]:
                    ON CONFLICT (city_code, asset_key) DO UPDATE SET
                      name=EXCLUDED.name, kind=EXCLUDED.kind, geom=EXCLUDED.geom,
                      source_filename=EXCLUDED.source_filename, folder_path=EXCLUDED.folder_path,
-                     properties=EXCLUDED.properties, imported_at=now()"""
+                     properties=network_assets.properties || EXCLUDED.properties, imported_at=now()"""
             )
             ctos_cur = conn.execute(
                 """INSERT INTO ctos (name, asset_id)
@@ -531,10 +532,17 @@ def list_ctos(
     if city_code:
         filters.append("a.city_code=%s")
         params.append(city_code.upper())
-    if search:
-        filters.append("c.name ILIKE %s")
-        params.append(f"%{search}%")
+    if search and search.strip():
+        by_name, name_params = name_filter("c.name", search)
+        by_cable, cable_params = name_filter("nf.name", search)
+        filters.append(f"({by_name} OR {by_cable})")
+        params.extend([*name_params, *cable_params])
     with connection() as conn:
+        total = conn.execute(
+            f"""SELECT count(*) AS total FROM ctos c JOIN network_assets a ON a.id=c.asset_id
+                LEFT JOIN network_cables nf ON nf.id=c.feeder_cable_id WHERE {' AND '.join(filters)}""",
+            params,
+        ).fetchone()["total"]
         rows = conn.execute(
             f"""SELECT c.name, a.city_code, nf.name AS feeder_cable,
                        c.feeder_fiber_number, ff.color AS feeder_fiber_color, c.splitter_type, c.customer_count,
@@ -547,7 +555,17 @@ def list_ctos(
                 ORDER BY a.city_code, c.name LIMIT %s OFFSET %s""",
             [*params, limit, offset],
         ).fetchall()
-    return {"items": rows, "limit": limit, "offset": offset}
+    return {"items": rows, "total": total, "limit": limit, "offset": offset}
+
+
+@app.get("/api/network/summary")
+def network_summary(_: User = Depends(current_user)):
+    with connection() as conn:
+        rows = conn.execute(
+            """SELECT city_code, count(*) FILTER (WHERE kind='cto') AS ctos, count(*) FILTER (WHERE kind='box') AS boxes
+               FROM network_assets WHERE kind IN ('cto','box') GROUP BY city_code ORDER BY city_code"""
+        ).fetchall()
+    return {"items": rows}
 
 
 @app.get("/api/network/ctos/{name}")
@@ -556,6 +574,14 @@ def get_cto(name: str, request: Request, user: User = Depends(current_user)):
         cto = _get_cto(conn, name)
         _log_audit(conn, user.id, "network", "view_element", cto["name"], _device_label(request))
         return cto
+
+
+@app.get("/api/network/ctos/{name}/documentation")
+def get_cto_documentation(name: str, request: Request, user: User = Depends(current_user)):
+    with connection() as conn:
+        cto = _get_cto(conn, name)
+        _log_audit(conn, user.id, "network", "view_element", name, _device_label(request), {"view": "documentation"})
+        return {"cto": cto, "fusions": element_connections(conn, cto_name=name), "ports": cto_ports(conn, name)}
 
 
 @app.get("/api/network/ctos/{name}/fiber-path")
@@ -574,21 +600,21 @@ def trace_cto_fiber_path(name: str, request: Request, user: User = Depends(curre
         if root["fiber_id"] is None:
             return {"cto": name, "traceable": False, "reason": "Fibra alimentadora ainda não foi cadastrada.", "path": []}
         path = conn.execute(
-            """WITH RECURSIVE trace(fiber_id,hop,visited,via_box_id,connection_id) AS (
-                  SELECT %s::bigint,0,ARRAY[%s::bigint],NULL::bigint,NULL::bigint
+            """WITH RECURSIVE trace(fiber_id,hop,visited,connection_id) AS (
+                  SELECT %s::bigint,0,ARRAY[%s::bigint],NULL::bigint
                    UNION ALL
-                   SELECT fc.incoming_fiber_id,t.hop+1,t.visited||fc.incoming_fiber_id,fc.box_id,fc.id
+                   SELECT fc.incoming_fiber_id,t.hop+1,t.visited||fc.incoming_fiber_id,fc.id
                    FROM trace t JOIN fiber_connections fc ON fc.outgoing_fiber_id=t.fiber_id
                    WHERE t.hop<100 AND NOT fc.incoming_fiber_id=ANY(t.visited)
                )
                SELECT t.hop,cable.name AS cable_name,fiber.fiber_number,fiber.color,
-                      box.name AS via_box,fc.loss_db,fc.description,
+                      COALESCE(box.name,fc.cto_name) AS via_box,fc.via_splitter,fc.loss_db,fc.description,
                       round(ST_Length(cable_asset.geom::geography)::numeric,1) AS cable_length_m
                FROM trace t JOIN cable_fibers fiber ON fiber.id=t.fiber_id
                JOIN network_cables cable ON cable.id=fiber.cable_id
                LEFT JOIN network_assets cable_asset ON cable_asset.id=cable.asset_id
-               LEFT JOIN boxes box ON box.id=t.via_box_id
                LEFT JOIN fiber_connections fc ON fc.id=t.connection_id
+               LEFT JOIN boxes box ON box.id=fc.box_id
                ORDER BY t.hop""",
             (root["fiber_id"], root["fiber_id"]),
         ).fetchall()
@@ -647,14 +673,16 @@ def list_boxes(
         params.append(city_code.upper())
     if search and search.strip():
         term = search.strip()
+        by_name, name_params = name_filter("b.name", term)
         if term.isdigit():
-            filters.append("(b.name ILIKE %s OR CAST(b.id AS TEXT) = %s)")
-            params.extend([f"%{term}%", term])
+            filters.append(f"({by_name} OR CAST(b.id AS TEXT) = %s)")
+            params.extend([*name_params, term])
         else:
-            filters.append("b.name ILIKE %s")
-            params.append(f"%{term}%")
+            filters.append(by_name)
+            params.extend(name_params)
     where = f"WHERE {' AND '.join(filters)}" if filters else ""
     with connection() as conn:
+        total = conn.execute(f"SELECT count(*) AS total FROM boxes b {where}", params).fetchone()["total"]
         rows = conn.execute(
             f"""SELECT b.id, b.city_code, b.name, b.fusion_description,
                        ST_AsGeoJSON(a.geom)::jsonb AS geometry
@@ -662,7 +690,7 @@ def list_boxes(
                 ORDER BY b.city_code, b.name LIMIT %s OFFSET %s""",
             [*params, limit, offset],
         ).fetchall()
-    return {"items": rows, "limit": limit, "offset": offset}
+    return {"items": rows, "total": total, "limit": limit, "offset": offset}
 
 
 @app.get("/api/network/boxes/{box_id}/fusions")
@@ -672,20 +700,7 @@ def list_box_fusions(box_id: int, request: Request, user: User = Depends(current
         if box is None:
             raise HTTPException(status_code=404, detail="Caixa não encontrada.")
         _log_audit(conn, user.id, "network", "view_element", box["name"], _device_label(request), {"view": "fusions"})
-        rows = conn.execute(
-            """SELECT fc.id, incoming_cable.name AS incoming_cable, incoming.fiber_number AS incoming_fiber_number,
-                      incoming.color AS incoming_color, outgoing_cable.name AS outgoing_cable,
-                      outgoing.fiber_number AS outgoing_fiber_number, outgoing.color AS outgoing_color,
-                      fc.loss_db, fc.description
-               FROM fiber_connections fc
-               JOIN cable_fibers incoming ON incoming.id=fc.incoming_fiber_id
-               JOIN network_cables incoming_cable ON incoming_cable.id=incoming.cable_id
-               JOIN cable_fibers outgoing ON outgoing.id=fc.outgoing_fiber_id
-               JOIN network_cables outgoing_cable ON outgoing_cable.id=outgoing.cable_id
-               WHERE fc.box_id=%s
-               ORDER BY incoming_cable.name,incoming.fiber_number,outgoing_cable.name,outgoing.fiber_number""",
-            (box_id,),
-        ).fetchall()
+        rows = element_connections(conn, box_id=box_id)
     return {"box": box, "fusions": rows}
 
 

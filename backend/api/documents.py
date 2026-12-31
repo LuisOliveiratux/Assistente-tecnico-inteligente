@@ -8,6 +8,7 @@ from uuid import UUID
 
 import httpx
 from api.db import connection
+from api.network.lookup import network_context
 
 
 CHUNK_SIZE = 1100
@@ -135,20 +136,27 @@ def retrieve(question: str, limit: int = 5) -> list[dict]:
 
 
 def answer_question(question: str) -> dict:
-    results = retrieve(question)
-    if not results:
+    network = network_context(question)
+    # Com dados da rede no contexto, menos trechos de manual para caber em num_ctx.
+    results = retrieve(question, limit=3 if network["text"] else 5)
+    if not results and not network["text"]:
         return {"answer": "Ainda não há documentos indexados para responder a essa pergunta.", "sources": []}
 
-    context_parts = []
-    for index, row in enumerate(results, 1):
-        context_parts.append(
+    sections = []
+    if network["text"]:
+        sections.append(f"DADOS DA REDE (banco de dados da TUXNET):\n{network['text']}")
+    if results:
+        sections.append("DOCUMENTOS:\n" + "\n\n".join(
             f"[Fonte {index}: {row['original_filename']}, trecho {row['chunk_index']}]\n{row['content']}"
-        )
-    joined_context = "\n\n".join(context_parts)
+            for index, row in enumerate(results, 1)
+        ))
+    joined_context = "\n\n".join(sections)
     prompt = (
         "Responda em português, com objetividade, usando apenas o contexto abaixo. "
         "Não invente dados técnicos. Se o contexto for insuficiente, diga o que falta. "
-        "Separe hipótese de informação confirmada e cite os nomes das fontes.\n\n"
+        "Separe hipótese de informação confirmada e cite os nomes das fontes. "
+        "Para localização, fibras, fusões, splitter e clientes, use os DADOS DA REDE e copie "
+        "nomes, números e coordenadas exatamente como estão; ignore documentos que não tratem da pergunta.\n\n"
         f"CONTEXTO:\n{joined_context}\n\nPERGUNTA:\n{question}"
     )
     base_url = os.environ.get("OLLAMA_BASE_URL", "http://host.docker.internal:11434").rstrip("/")
@@ -167,6 +175,9 @@ def answer_question(question: str) -> dict:
     return {
         "answer": payload.get("message", {}).get("content", ""),
         "sources": [
+            {"filename": "Banco da rede: " + name.replace("/", " · "), "chunk": None, "distance": None}
+            for name in network["elements"][:5]
+        ] + [
             {"filename": item["original_filename"], "chunk": item["chunk_index"], "distance": item["distance"]}
             for item in results
         ],

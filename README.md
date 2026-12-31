@@ -34,11 +34,21 @@ Baixe `GET /api/network/fiber-template` e preencha as abas `Cabos`, `Fibras`, `F
 
 Uma linha desenhada no KML é guardada como geometria `route`; ela não é considerada uma fusão. Isso é necessário para que o rastreamento futuro de OTDR se baseie no mapa de fibras e nas conexões reais, sem deduzir a continuidade a partir da aparência do desenho.
 
+### Esquemáticos em PDF (Geosite)
+
+Em **Rede FTTH → Importar esquemáticos em massa**, o administrador envia PDFs ou um `.zip`. O importador lê o desenho vetorial e grava endereço, coordenadas, cabos, fibras, splitters, fibra alimentadora, fusões e portas ocupadas da CTO. Uma ligação só é gravada quando as duas pontas da linha encostam em uma fibra, splitter ou cliente; o que não puder ser confirmado aparece como aviso. Reimportar o PDF substitui apenas o que veio de um PDF anterior; fusões cadastradas à mão ou por planilha são preservadas. As portas do splitter são numeradas de cima para baixo no desenho.
+
+A documentação de uma CTO fica em `GET /api/network/ctos/{name}/documentation`.
+
 ## Documentos e perguntas
 
 Envie PDF, imagem/digitalização, DOCX, XLSX, PPTX, TXT, Markdown, HTML ou CSV em `POST /api/documents`. A API devolve um ID; acompanhe a extração em `GET /api/documents/{id}`. Docling extrai o documento e o texto é dividido, convertido em embeddings locais e indexado no pgvector. O modelo de embeddings atual é `BAAI/bge-m3` (1024 dimensões). Perguntas usam `POST /api/assistant/ask`; os clientes antigos do front são atendidos por `/api/assistente/perguntar`, `/status` e `/audio`.
 
 O OCR e a vetorização de arquivos longos podem levar tempo em CPU; a requisição de upload não espera essa etapa terminar. A primeira indexação também baixa o modelo de embeddings e os modelos auxiliares do Docling. O desempenho depende do computador e da complexidade dos arquivos.
+
+Quando a pergunta cita um elemento da rede (`FSA_R10_CT01`, "CTO 1 do ramal 10", "caixa EM54"), o assistente também consulta o banco da rede e responde com localização, fibra alimentadora, splitter, portas e fusões. Se o elemento não existir, essa informação vai para o modelo.
+
+Testes do backend: `cd backend && python -m unittest`. Eles usam desenhos fictícios; não versione PDFs reais da rede.
 
 ## Modelo geográfico e integridade
 
